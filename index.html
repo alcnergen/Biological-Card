@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biyokart — Akıllı saatinin verisini anlamlı bir hikâyeye dönüştür</title>
+  <meta name="description" content="Biyokart; Apple Watch, Garmin, Galaxy Watch ve Fitbit verilerini biyolojik yaş, kalp sağlığı, uyku ve toparlanma kartlarına dönüştüren web uygulamasıdır.">
+  <meta name="theme-color" content="#0B0B10">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Biyokart — Bileğindeki veri, tek bir kartta">
+  <meta property="og:description" content="Akıllı saat verilerini biyolojik yaş, kalp, uyku ve toparlanma kartlarına dönüştür.">
+  <meta property="og:image" content="img/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">İçeriğe geç</a>
+
+  <!-- 1. Üst menü -->
+  <header class="nav" id="top">
+    <div class="container nav__inner">
+      <a class="brand" href="#top" aria-label="Biyokart ana sayfa">
+        <img src="img/logo.svg" alt="" width="30" height="30">
+        <span>Biyokart</span>
+      </a>
+      <nav class="nav__links" id="nav-links" aria-label="Ana menü">
+        <a href="#nasil-calisir">Nasıl çalışır</a>
+        <a href="#ornekler">Örnekler</a>
+        <a href="#fiyatlar">Fiyatlar</a>
+        <a href="#yorumlar">Yorumlar</a>
+        <a href="#sss">SSS</a>
+        <a class="btn btn--ghost nav__login-mobile" href="#">Giriş yap</a>
+      </nav>
+      <div class="nav__actions">
+        <a class="btn btn--ghost btn--sm nav__login" href="#">Giriş yap</a>
+        <button class="nav__toggle" type="button" aria-label="Menüyü aç" aria-expanded="false" aria-controls="nav-links">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 2. Hero -->
+    <section class="hero">
+      <div class="hero__bg" aria-hidden="true"></div>
+      <div class="container hero__content">
+        <p class="eyebrow reveal"><span class="pulse-dot"></span> Apple Watch, Garmin, Galaxy Watch ve Fitbit ile uyumlu</p>
+        <h1 class="hero__title reveal">Bileğindeki veri,<br><em>bedeninin hikâyesini</em> anlatsın.</h1>
+        <p class="hero__lead reveal">Biyokart, akıllı saatinin yıllardır topladığı nabız, HRV, uyku ve hareket verisini okur; biyolojik yaşını, kalp sağlığını ve toparlanmanı tek bakışta anlaşılan, paylaşılabilir kartlara dönüştürür.</p>
+        <div class="hero__cta reveal">
+          <a class="btn btn--primary btn--lg" href="#fiyatlar">Ücretsiz kartını oluştur
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn--ghost btn--lg" href="#nasil-calisir">Nasıl çalıştığını gör</a>
+        </div>
+        <div class="trust reveal">
+          <div class="trust__avatars" aria-hidden="true">
+            <span style="--h:18">EK</span><span style="--h:340">MA</span><span style="--h:262">DY</span><span style="--h:150">ZS</span>
+          </div>
+          <div class="trust__text">
+            <span class="stars" aria-label="5 üzerinden 4,9 puan">★★★★★</span>
+            <span><strong>4,9/5</strong> · 2.400+ değerlendirme · <strong>38.000+</strong> kullanıcı</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Ürün önizlemesi: önce / sonra -->
+      <div class="container showcase reveal">
+        <div class="compare" id="compare" style="--pos:50%">
+          <!-- Önce: ham veri -->
+          <div class="compare__pane compare__before" aria-hidden="true">
+            <div class="raw">
+              <div class="raw__head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="raw__file">export.xml · 1,8 GB</span></div>
+<pre class="raw__code">&lt;Record type="HKQuantityTypeIdentifierHeartRate"
+  sourceName="Apple Watch" unit="count/min"
+  startDate="2026-09-14 06:58:12 +0300"
+  value="57"/&gt;
+&lt;Record type="HKQuantityTypeIdentifier
+  HeartRateVariabilitySDNN" unit="ms"
+  startDate="2026-09-14 06:59:40 +0300"
+  value="71.4823"/&gt;
+&lt;Record type="HKCategoryTypeIdentifierSleepAnalysis"
+  value="HKCategoryValueSleepAnalysisAsleepDeep"
+  startDate="2026-09-14 01:12:00 +0300"
+  endDate="2026-09-14 02:03:30 +0300"/&gt;
+&lt;Record type="HKQuantityTypeIdentifierVO2Max"
+  unit="mL/min·kg" value="47.18"/&gt;
+&lt;Record type="HKQuantityTypeIdentifierRestingHeartRate"
+  unit="count/min" value="54"/&gt;
+&lt;Record type="HKQuantityTypeIdentifierStepCount"
+  value="11482"/&gt;
+… 4.812.337 kayıt daha</pre>
+            </div>
+            <span class="compare__label compare__label--left">Önce: ham veri</span>
+          </div>
+
+          <!-- Sonra: Biyokart -->
+          <div class="compare__pane compare__after" data-focus="age">
+            <div class="live-card" id="live-card">
+              <div class="live-card__top">
+                <span class="chip-tag"><span class="pulse-dot"></span><span data-bind="tag">Biyolojik yaş</span></span>
+                <span class="live-card__source">Kaynak: <strong data-bind="device">Apple Watch</strong></span>
+              </div>
+              <div class="live-card__body">
+                <div class="live-card__hero">
+                  <div class="metric">
+                    <span class="metric__value" data-bind="value">31</span><span class="metric__unit" data-bind="unit">yaş</span>
+                  </div>
+                  <p class="metric__caption" data-bind="caption">Takvim yaşından 5 yıl genç</p>
+                  <span class="badge" data-bind="badge">Son 90 günde −1,2 yıl</span>
+                </div>
+                <svg class="live-chart" viewBox="0 0 320 140" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="chartFade" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="var(--card-accent)" stop-opacity=".4"/>
+                      <stop offset="1" stop-color="var(--card-accent)" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <path class="live-chart__area" d="" fill="url(#chartFade)"/>
+                  <path class="live-chart__line" d="" fill="none" stroke="var(--card-accent)" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+                </svg>
+              </div>
+              <dl class="live-card__stats">
+                <div><dt data-bind="s1l">VO₂ maks</dt><dd data-bind="s1v">47,2</dd></div>
+                <div><dt data-bind="s2l">Dinlenik nabız</dt><dd data-bind="s2v">54 bpm</dd></div>
+                <div><dt data-bind="s3l">HRV</dt><dd data-bind="s3v">68 ms</dd></div>
+              </dl>
+            </div>
+            <span class="compare__label compare__label--right">Sonra: Biyokart</span>
+          </div>
+
+          <div class="compare__handle" aria-hidden="true">
+            <span class="compare__knob">
+              <svg width="20" height="20" viewBox="0 0 24 24"><path d="m9 6-6 6 6 6m6-12 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+          <input class="compare__range" type="range" min="0" max="100" value="50" aria-label="Önce ve sonra karşılaştırması: kaydırarak ham veri ile Biyokart görünümü arasında geçiş yap">
+        </div>
+
+        <div class="chip-groups">
+          <div class="chip-group" role="radiogroup" aria-label="Kart odağı" data-group="focus">
+            <span class="chip-group__label">Odak</span>
+            <button class="chip is-active" type="button" role="radio" aria-checked="true" data-value="age">Biyolojik yaş</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-value="heart">Kalp sağlığı</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-value="sleep">Uyku</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-value="recovery">Toparlanma</button>
+          </div>
+          <div class="chip-group" role="radiogroup" aria-label="Cihaz" data-group="device">
+            <span class="chip-group__label">Cihaz</span>
+            <button class="chip is-active" type="button" role="radio" aria-checked="true" data-value="Apple Watch">Apple Watch</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-value="Garmin">Garmin</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-value="Galaxy Watch">Galaxy Watch</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-value="Fitbit">Fitbit</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Logo şeridi -->
+    <section class="logos" aria-label="Desteklenen cihazlar">
+      <div class="container logos__inner">
+        <p>Kullandığın saat ne olursa olsun</p>
+        <ul>
+          <li>Apple Watch</li><li>Garmin</li><li>Samsung Galaxy Watch</li><li>Fitbit</li><li>Google Pixel Watch</li><li>Oura</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 4. Nasıl çalışır -->
+    <section class="section" id="nasil-calisir">
+      <div class="container">
+        <header class="section__head reveal">
+          <p class="kicker">Nasıl çalışır</p>
+          <h2>Üç adımda, <em>beş dakikadan kısa</em> sürede.</h2>
+          <p>Kurulum yok, kablo yok, tablo yok. Verini bağla; gerisini Biyokart halleder.</p>
+        </header>
+        <ol class="steps">
+          <li class="step reveal">
+            <span class="step__num">01</span>
+            <div class="step__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="14" rx="4"/><path d="M9 2h6M9 22h6M9.5 12h1.5l1-2 1.5 4 1-2h1"/></svg>
+            </div>
+            <h3>Saatini bağla</h3>
+            <p>Apple Sağlık, Garmin Connect, Samsung Health veya Fitbit hesabını tek dokunuşla yetkilendir. Dilersen dışa aktarma dosyanı doğrudan yükle.</p>
+          </li>
+          <li class="step reveal">
+            <span class="step__num">02</span>
+            <div class="step__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+            </div>
+            <h3>Verin analiz edilsin</h3>
+            <p>Milyonlarca kaydı saniyeler içinde temizler, eksikleri tamamlar ve yaş-cinsiyet normlarına göre biyolojik yaşını, kardiyo kapasiteni ve uyku kaliteni hesaplarız.</p>
+          </li>
+          <li class="step reveal">
+            <span class="step__num">03</span>
+            <div class="step__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 15l3-3 2 2 3-4M8 7h5"/></svg>
+            </div>
+            <h3>Kartını al, paylaş</h3>
+            <p>Sonuçların şık, okunaklı kartlara dönüşür. Telefonuna kaydet, antrenörünle ya da doktorunla paylaş, her ay nasıl değiştiğini izle.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 5. Örnekler -->
+    <section class="section section--alt" id="ornekler">
+      <div class="container">
+        <header class="section__head reveal">
+          <p class="kicker">Örnekler</p>
+          <h2>Her hedef için <em>bir kart</em>.</h2>
+          <p>Kullanıcılarımızın en çok oluşturduğu altı kart. Hepsi gerçek saat verisinden, tek tıkla üretiliyor.</p>
+        </header>
+        <div class="gallery">
+          <figure class="gallery__item reveal">
+            <img src="img/kart-biyolojik-yas.svg" alt="Biyolojik yaş kartı: takvim yaşı 36, biyolojik yaş 31" width="600" height="750" loading="lazy">
+            <figcaption><strong>Biyolojik yaş</strong><span>VO₂ maks, nabız ve HRV birlikte</span></figcaption>
+          </figure>
+          <figure class="gallery__item reveal">
+            <img src="img/kart-kalp-sagligi.svg" alt="Kalp sağlığı kartı: altı ayda dinlenik nabız 62'den 54'e düştü" width="600" height="750" loading="lazy">
+            <figcaption><strong>Kalp sağlığı</strong><span>Altı aylık dinlenik nabız trendi</span></figcaption>
+          </figure>
+          <figure class="gallery__item reveal">
+            <img src="img/kart-uyku.svg" alt="Uyku kartı: 7 saat 42 dakika uyku ve uyku evreleri grafiği" width="600" height="750" loading="lazy">
+            <figcaption><strong>Uyku</strong><span>Evre evre gece analizi</span></figcaption>
+          </figure>
+          <figure class="gallery__item reveal">
+            <img src="img/kart-maraton.svg" alt="Maraton hazırlık kartı: 12 haftada 436 kilometre" width="600" height="750" loading="lazy">
+            <figcaption><strong>Maraton hazırlığı</strong><span>Haftalık yük ve tempo</span></figcaption>
+          </figure>
+          <figure class="gallery__item reveal">
+            <img src="img/kart-toparlanma.svg" alt="Toparlanma kartı: haftalık toparlanma halkaları, bugün yüzde 90" width="600" height="750" loading="lazy">
+            <figcaption><strong>Toparlanma</strong><span>Bugün yüklenmeli mi, dinlenmeli mi?</span></figcaption>
+          </figure>
+          <figure class="gallery__item reveal">
+            <img src="img/kart-yillik-ozet.svg" alt="Yıllık özet kartı: 2,4 milyon adım ve günlük aktivite ısı haritası" width="600" height="750" loading="lazy">
+            <figcaption><strong>Yıl özeti</strong><span>365 günün tek karede hikâyesi</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Fiyatlar -->
+    <section class="section" id="fiyatlar">
+      <div class="container">
+        <header class="section__head reveal">
+          <p class="kicker">Fiyatlar</p>
+          <h2>Basit, <em>şeffaf</em> fiyatlandırma.</h2>
+          <p>Ücretsiz başla. İhtiyacın büyüdüğünde yükselt, istediğin an iptal et.</p>
+          <div class="billing" role="group" aria-label="Faturalandırma dönemi">
+            <button type="button" class="billing__opt is-active" data-billing="monthly" aria-pressed="true">Aylık</button>
+            <button type="button" class="billing__opt" data-billing="yearly" aria-pressed="false">Yıllık <span class="billing__save">2 ay hediye</span></button>
+          </div>
+        </header>
+        <div class="plans">
+          <article class="plan reveal">
+            <h3 class="plan__name">Başlangıç</h3>
+            <p class="plan__desc">Verinin ne anlattığını merak edenler için.</p>
+            <p class="plan__price"><span class="plan__amount">0 ₺</span><span class="plan__period">/ sonsuza dek</span></p>
+            <a class="btn btn--ghost btn--block" href="#">Ücretsiz başla</a>
+            <ul class="plan__features">
+              <li>Bir saat bağlantısı</li>
+              <li>Aylık 1 biyolojik yaş kartı</li>
+              <li>Son 30 günlük veri analizi</li>
+              <li>Biyokart filigranlı paylaşım</li>
+            </ul>
+          </article>
+          <article class="plan plan--featured reveal">
+            <span class="plan__badge">En popüler</span>
+            <h3 class="plan__name">Pro</h3>
+            <p class="plan__desc">Antrenmanını ve sağlığını veriyle yönetenler için.</p>
+            <p class="plan__price"><span class="plan__amount" data-monthly="149 ₺" data-yearly="1.490 ₺">149 ₺</span><span class="plan__period" data-monthly="/ ay" data-yearly="/ yıl">/ ay</span></p>
+            <a class="btn btn--primary btn--block" href="#">14 gün ücretsiz dene</a>
+            <ul class="plan__features">
+              <li>Sınırsız bağlantı ve kart</li>
+              <li>Tüm geçmiş verinin analizi</li>
+              <li>Altı kart şablonu ve özel temalar</li>
+              <li>Aylık ilerleme raporu</li>
+              <li>Filigransız, yüksek çözünürlüklü dışa aktarım</li>
+            </ul>
+          </article>
+          <article class="plan reveal">
+            <h3 class="plan__name">Aile &amp; Koç</h3>
+            <p class="plan__desc">Sevdiklerini ya da sporcularını takip edenler için.</p>
+            <p class="plan__price"><span class="plan__amount" data-monthly="299 ₺" data-yearly="2.990 ₺">299 ₺</span><span class="plan__period" data-monthly="/ ay" data-yearly="/ yıl">/ ay</span></p>
+            <a class="btn btn--ghost btn--block" href="#">Ekibini kur</a>
+            <ul class="plan__features">
+              <li>Pro'daki her şey</li>
+              <li>6 kişiye kadar profil</li>
+              <li>Ortak pano ve karşılaştırmalar</li>
+              <li>Doktor ve koç için PDF rapor</li>
+              <li>Öncelikli destek</li>
+            </ul>
+          </article>
+        </div>
+        <p class="plans__note">Fiyatlara KDV dahildir. Kredi kartı gerekmeden başlayabilirsin.</p>
+      </div>
+    </section>
+
+    <!-- 7. Yorumlar -->
+    <section class="section section--alt" id="yorumlar">
+      <div class="container">
+        <header class="section__head reveal">
+          <p class="kicker">Yorumlar</p>
+          <h2>Bileğine bakanlar <em>ne diyor</em>?</h2>
+        </header>
+        <div class="testimonials">
+          <figure class="quote reveal">
+            <div class="stars" aria-label="5 üzerinden 5 yıldız">★★★★★</div>
+            <blockquote>“Dört yıldır Apple Watch takıyorum ama verinin ne anlattığını ilk kez gördüm. Biyolojik yaşımın 41 çıkması beni koşuya başlattı; sekiz ay sonra kart 35 diyor.”</blockquote>
+            <figcaption><span class="avatar" style="--h:18">EK</span><span><strong>Emre Kaya</strong><small>Yazılım mühendisi, İstanbul</small></span></figcaption>
+          </figure>
+          <figure class="quote reveal">
+            <div class="stars" aria-label="5 üzerinden 5 yıldız">★★★★★</div>
+            <blockquote>“Sporcularımın Garmin verisini tek panoda topluyorum. Toparlanma kartı sayesinde ağır antrenman günlerini artık tahminle değil veriyle planlıyoruz.”</blockquote>
+            <figcaption><span class="avatar" style="--h:340">MA</span><span><strong>Merve Aydın</strong><small>Atletizm antrenörü, İzmir</small></span></figcaption>
+          </figure>
+          <figure class="quote reveal">
+            <div class="stars" aria-label="5 üzerinden 5 yıldız">★★★★★</div>
+            <blockquote>“Uyku kartını kardiyoloğuma gösterdim, gece nabzımdaki dalgalanmayı hemen fark etti. Karmaşık grafikler yerine anlaşılır tek bir sayfa çok işe yaradı.”</blockquote>
+            <figcaption><span class="avatar" style="--h:262">DY</span><span><strong>Deniz Yıldız</strong><small>Mimar, Ankara</small></span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. SSS -->
+    <section class="section" id="sss">
+      <div class="container faq-wrap">
+        <header class="section__head section__head--left reveal">
+          <p class="kicker">Sık sorulanlar</p>
+          <h2>Aklına takılanlar.</h2>
+          <p>Cevabını bulamadığın bir soru mu var? <a href="mailto:merhaba@biyokart.app">merhaba@biyokart.app</a> adresine yaz, bir iş günü içinde dönelim.</p>
+        </header>
+        <div class="faq">
+          <details class="faq__item reveal" open>
+            <summary>Hangi akıllı saatler destekleniyor?</summary>
+            <p>Apple Watch (Apple Sağlık üzerinden), Garmin, Samsung Galaxy Watch, Fitbit ve Google Pixel Watch doğrudan bağlanabilir. Oura gibi diğer cihazlar için dışa aktarma dosyanı yüklemen yeterli. Birden fazla cihaz kullanıyorsan veriler tek profilde birleştirilir.</p>
+          </details>
+          <details class="faq__item reveal">
+            <summary>Sağlık verilerim güvende mi?</summary>
+            <p>Verilerin aktarım sırasında ve depolanırken şifrelenir, KVKK ve GDPR'a uygun şekilde Avrupa'daki sunucularda tutulur. Verini asla satmaz, reklam için kullanmayız. Hesabını sildiğinde tüm kayıtların 30 gün içinde kalıcı olarak silinir.</p>
+          </details>
+          <details class="faq__item reveal">
+            <summary>Biyolojik yaş nasıl hesaplanıyor? Tıbbi bir teşhis mi?</summary>
+            <p>Biyolojik yaş; VO₂ maks, dinlenik nabız, HRV, uyku düzeni ve aktivite verilerinin yaş ve cinsiyet normlarıyla karşılaştırılmasıyla tahmin edilir. Biyokart bir tıbbi cihaz değildir ve teşhis koymaz; sonuçlar farkındalık içindir. Sağlığınla ilgili kararlar için mutlaka bir hekime danış.</p>
+          </details>
+          <details class="faq__item reveal">
+            <summary>Aboneliğimi istediğim zaman iptal edebilir miyim?</summary>
+            <p>Evet. Tek tıkla iptal edebilirsin; dönem sonuna kadar Pro özelliklerini kullanmaya devam edersin. Oluşturduğun kartlar ücretsiz planda da hesabında kalır.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Kapanış CTA -->
+    <section class="cta">
+      <div class="container">
+        <div class="cta__box reveal">
+          <div class="cta__glow" aria-hidden="true"></div>
+          <h2>Saatin zaten her şeyi biliyor.<br><em>Sıra sende.</em></h2>
+          <p>İlk kartını iki dakikada oluştur. Ücretsiz, kredi kartı gerekmez.</p>
+          <div class="hero__cta">
+            <a class="btn btn--primary btn--lg" href="#fiyatlar">Ücretsiz kartını oluştur</a>
+            <a class="btn btn--ghost btn--lg" href="#ornekler">Örnekleri incele</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__grid">
+      <div class="footer__brand">
+        <a class="brand" href="#top"><img src="img/logo.svg" alt="" width="28" height="28"><span>Biyokart</span></a>
+        <p>Akıllı saat verini anlaşılır, paylaşılabilir sağlık kartlarına dönüştürür.</p>
+      </div>
+      <nav aria-label="Ürün">
+        <h4>Ürün</h4>
+        <a href="#nasil-calisir">Nasıl çalışır</a>
+        <a href="#ornekler">Örnekler</a>
+        <a href="#fiyatlar">Fiyatlar</a>
+      </nav>
+      <nav aria-label="Şirket">
+        <h4>Şirket</h4>
+        <a href="#">Hakkımızda</a>
+        <a href="#">Blog</a>
+        <a href="mailto:merhaba@biyokart.app">İletişim</a>
+      </nav>
+      <nav aria-label="Yasal">
+        <h4>Yasal</h4>
+        <a href="#">Gizlilik politikası</a>
+        <a href="#">KVKK aydınlatma metni</a>
+        <a href="#">Kullanım koşulları</a>
+      </nav>
+    </div>
+    <div class="container footer__bottom">
+      <p>© <span id="year">2026</span> Biyokart. Tüm hakları saklıdır.</p>
+      <p>Biyokart bir tıbbi cihaz değildir. Apple Watch, Apple Inc.'in ticari markasıdır.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js" defer></script>
+</body>
+</html>
