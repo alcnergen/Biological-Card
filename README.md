@@ -21,9 +21,29 @@ Demo hesabı: `demo@biyokart.app` / `biyokart123`. Herhangi bir e-posta ve şifr
 | `/panel` | Panel: istatistikler, kart ızgarası, kart üretim aracı (`/panel#yeni` aracı doğrudan açar) |
 | `/saat` | Saat görünümü: tek bakışta biyolojik yaş, toparlanma, nabız. Dokun, kaydır ya da döner taçla geçiş yapılır |
 
+## Veri: telefon, saat ve manuel ölçüm
+
+Her kullanıcının sağlık verisi hesabında kalıcı olarak tutulur (`data/health/`). Farklı kaynaklar tarih bazında birleşir. Aynı günün değeri için öncelik sırası: dosya < cihaz senkronu < manuel ölçüm. Analiz son 6 aya kadar olan veriyi kullanır.
+
+- **iPhone ve Apple Watch:** Panelde *Cihazlar › Bağla* kişisel bir senkron adresi ve anahtar üretir. iPhone'daki **Health Auto Export** uygulamasının REST API otomasyonu bu adrese JSON gönderir (`Authorization: Bearer bk_…`). Apple, Sağlık verisini web uygulamalarıyla doğrudan paylaşmadığı için bu köprü gerekiyor. Uygulama kurmadan, Sağlık uygulamasının oluşturduğu `export.zip` de doğrudan yüklenebilir.
+- **Android ve Wear OS (Galaxy Watch, Pixel Watch, Garmin, Fitbit):** Health Connect verisini HTTP ile gönderebilen bir otomasyon aynı uca JSON gönderir. Alternatif olarak dışa aktarılan CSV yüklenebilir.
+- **Manuel ölçüm:** Tarihli dinlenik nabız, HRV, VO₂ maks, uyku ve adım girişi. Aynı güne yapılan girişler birleşir.
+
+Senkron ucu `POST /api/ingest` şunları kabul eder:
+- Health Auto Export JSON'u
+- Apple Sağlık `export.xml` ya da `export.zip`
+- CSV
+- Şu sade biçim:
+
+```json
+{ "source": "Galaxy Watch",
+  "days": [ { "date": "2026-10-24", "resting_hr": 57, "hrv": 62, "vo2max": 45.1,
+              "sleep_hours": 7.3, "deep_sleep_min": 80, "rem_sleep_min": 95, "steps": 10234 } ] }
+```
+
 ## Kart üretim aracı
 
-1. **Veri:** Apple Sağlık `export.xml`, CSV ya da JSON yüklenir, örnek veri seçilir ya da değerler elle girilir.
+1. **Veri:** Varsayılan kaynak hesaptaki birleşik saat verisidir. Bunun yerine Apple Sağlık `export.zip` / `export.xml`, CSV ya da JSON yüklenebilir (istenirse hesaba da kaydedilir), örnek veri seçilebilir ya da değerler elle girilebilir.
 2. **Seçenekler:** kart türü (biyolojik yaş, kalp, uyku, toparlanma), renk teması, yaş ve cinsiyet.
 3. **Üretim:** dosya akış halinde sunucuya yüklenir ve okunur. İş beş aşamadan geçer; panel ilerlemeyi her 0,8 saniyede bir sorgular. Her aşama gerçek işi yapar ve en az belirli bir süre görünür kalır, bu yüzden tam üretim yaklaşık 27 saniye sürer. Bu süre `GEN_PACE` ile ölçeklenir (`0` = beklemesiz).
 4. **Sonuç:** ham veri ile üretilen kart sürüklenebilir önce/sonra görünümünde gösterilir. **Kaydet** kartı panele ekler ve istatistikleri günceller. **Yeniden üret**, aynı veriyle yeni bir tasarım varyantı üretir; dosya tekrar yüklenmez.
@@ -53,7 +73,11 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `POST /api/login` `{email, password}` · `POST /api/logout` · `GET /api/me`
 - `GET /api/dashboard`: kullanıcı, istatistikler, kartlar
 - `GET /api/glance`: saat görünümü için özet
-- `POST /api/jobs?type=&theme=&age=&sex=&filename=`: gövde ham dosya (`application/octet-stream`) ya da `{sample: true}` / `{manual: {...}}`
+- `GET /api/health`: birleşik veri özeti, kaynaklar, manuel ölçümler, bağlantılar
+- `POST /api/health/import?filename=`: dosyayı hesaba aktar · `POST /api/health/manual` · `DELETE /api/health/manual/:tarih` · `DELETE /api/health/sources/:anahtar`
+- `POST /api/connections` `{kind: ios|android|webhook}`: anahtarı yalnızca bir kez döner · `GET`/`DELETE /api/connections/:id` (`?veri=sil` verileri de siler)
+- `POST /api/ingest`: cihazlardan veri alır. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
+- `POST /api/jobs?type=&theme=&age=&sex=&filename=&store=1`: gövde ham dosya (`application/octet-stream`, zip dahil) ya da `{account: true}` / `{sample: true}` / `{manual: {...}, store: true}`
 - `GET /api/jobs/:id` · `POST /api/jobs/:id/regenerate` · `POST /api/jobs/:id/save`
 - `GET /api/cards/:id/svg` (`?indir=1` dosya olarak indirir) · `DELETE /api/cards/:id`
 
@@ -69,5 +93,6 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 ## Bilinen sınırlar
 
 - Saat görünümü bir web sayfasıdır. Apple Watch ve Wear OS'ta yerel bir uygulama ya da komplikasyon olarak çalışması için ayrı bir yerel uygulama gerekir.
-- Apple Sağlık arşivi `.zip` olarak gelir; içindeki `export.xml` çıkarılıp yüklenmelidir.
+- Biyokart bir web uygulaması olduğu için HealthKit'e ya da Health Connect'e doğrudan erişemez. Otomatik senkron, telefonda veriyi gönderen bir uygulama gerektirir (iPhone'da Health Auto Export). Doğrudan erişim için yerel bir iOS/Android uygulaması gerekir.
+- 4 GB'tan büyük (ZIP64) arşivler desteklenmez; bu durumda içindeki `export.xml` çıkarılıp yüklenmelidir.
 - Depo tek sunuculuk, dosya tabanlı bir yapıdır; çok sunuculu kurulum için gerçek bir veritabanına taşınmalıdır.

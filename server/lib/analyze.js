@@ -14,6 +14,7 @@ const mean = (arr) => {
 };
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 
+const WINDOW_DAYS = 180;
 const vo2Norm = (age, sex) => (sex === "f" ? 44 - 0.3 * age : 51 - 0.32 * age);
 const hrvNorm = (age) => Math.max(20, 72 - 0.8 * age);
 
@@ -122,9 +123,12 @@ function analyze(ds, opts = {}) {
   if (!ds.days.length) throw new UserError("Dosyada kullanılabilir sağlık kaydı bulunamadı.");
   const profile = resolveProfile(ds, opts);
   const lastDate = ds.days[ds.days.length - 1].date;
-  const win = ds.days.filter((d) => daysBetween(d.date, lastDate) < 90);
+  // En fazla 6 aylık pencere; trend için ilk 30 gün son 30 günle karşılaştırılır
+  const win = ds.days.filter((d) => daysBetween(d.date, lastDate) < WINDOW_DAYS);
+  const span = daysBetween(win[0].date, lastDate) + 1;
   const recent = win.filter((d) => daysBetween(d.date, lastDate) < 30);
-  const early = win.filter((d) => daysBetween(d.date, lastDate) >= 60);
+  const early = span >= 60 ? win.filter((d) => daysBetween(d.date, lastDate) >= span - 30) : [];
+  const weeks = Math.max(4, Math.min(26, Math.ceil(span / 7)));
   const m = windowMetrics(recent);
   if (Object.values(m).every((v) => v == null)) {
     throw new UserError("Son 90 günde nabız, HRV, VO₂ maks, uyku ya da adım verisi bulunamadı.");
@@ -133,11 +137,11 @@ function analyze(ds, opts = {}) {
 
   const bio = bioAge(m, profile.age, profile.sex);
   const bioEarly = e ? bioAge(e, profile.age, profile.sex).value : null;
-  const bioSeries = weekly(win, lastDate, 13, (s) => bioAge(windowMetrics(s), profile.age, profile.sex).value);
+  const bioSeries = weekly(win, lastDate, weeks, (s) => bioAge(windowMetrics(s), profile.age, profile.sex).value);
 
   // Kalp
-  const rhrSeries = weekly(win, lastDate, 13, (s) => round(mean(s.map(rhrOf)), 1));
-  const hrvSeries = weekly(win, lastDate, 13, (s) => round(mean(s.map((d) => d.hrv)), 1));
+  const rhrSeries = weekly(win, lastDate, weeks, (s) => round(mean(s.map(rhrOf)), 1));
+  const hrvSeries = weekly(win, lastDate, weeks, (s) => round(mean(s.map((d) => d.hrv)), 1));
 
   // Uyku
   const nights = win.filter((d) => d.sleep);
@@ -208,7 +212,8 @@ function insights(a) {
   const best = [...b.factors].sort((x, y) => x.years - y.years)[0];
   if (best && best.years < 0) out.push(`En güçlü yanın ${lowerLabel(best.label)}: seni yaklaşık ${Math.abs(best.years).toLocaleString("tr")} yıl gençleştiriyor.`);
   if (worst && worst.years > 0.3) out.push(`${worst.label} biyolojik yaşına ${worst.years.toLocaleString("tr")} yıl ekliyor; geliştirmeye en açık alan bu.`);
-  if (t.rhr != null && Math.abs(t.rhr) >= 1) out.push(`Dinlenik nabzın son iki ayda ${Math.abs(t.rhr).toLocaleString("tr")} bpm ${t.rhr < 0 ? "düştü" : "yükseldi"}.`);
+  const months = Math.max(1, Math.round((a.period.days - 30) / 30));
+  if (t.rhr != null && Math.abs(t.rhr) >= 1) out.push(`Dinlenik nabzın son ${months} ayda ${Math.abs(t.rhr).toLocaleString("tr")} bpm ${t.rhr < 0 ? "düştü" : "yükseldi"}.`);
   if (m.sleepH != null && m.sleepH < 7) out.push(`Son 30 günde ortalama ${fmtH(m.sleepH)} uyuyorsun; 7 saatin altı toparlanmayı yavaşlatır.`);
   if (a.recovery) out.push(`Bugünkü toparlanma skorun %${a.recovery.score}: ${a.recovery.label.toLocaleLowerCase("tr")}.`);
   if (!p.ageKnown) out.push("Verinde doğum tarihi yoktu; hesaplamada 35 yaş varsayıldı. Seçeneklerden yaşını girersen sonuç netleşir.");

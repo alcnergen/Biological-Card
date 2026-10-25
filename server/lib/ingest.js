@@ -102,6 +102,11 @@ class Collector {
     if (metric === "hr" && (d.hrMin == null || value < d.hrMin)) d.hrMin = value;
   }
 
+  noteHrMin(date, value) {
+    const d = this.day(date);
+    if (d.hrMin == null || value < d.hrMin) d.hrMin = value;
+  }
+
   addSum(metric, date, value, source = "veri") {
     const m = this.day(date).sums[metric];
     m.set(source, (m.get(source) || 0) + value);
@@ -310,7 +315,9 @@ function jsonParser(col) {
     end() {
       let data;
       try { data = JSON.parse(buf); } catch { throw new UserError("JSON dosyası okunamadı: geçerli bir JSON değil."); }
+      if (data && data.data && Array.isArray(data.data.metrics)) { parseHealthAutoExport(col, data.data.metrics); return; }
       const days = Array.isArray(data) ? data : data.days || data.data || [];
+      const source = !Array.isArray(data) && typeof data.source === "string" ? data.source.slice(0, 60) : null;
       if (!Array.isArray(days)) throw new UserError("JSON içinde günlük kayıt listesi (days) bulunamadı.");
       const p = data.profile || {};
       if (toNumber(p.age)) col.profile.age = toNumber(p.age);
@@ -320,9 +327,67 @@ function jsonParser(col) {
         const row = {};
         for (const [k, v] of Object.entries(d)) { const c = canonical(k); if (c) row[c] = v; }
         col.addWide(toDateKey(d.date || d.tarih), row);
+        if (source) col.countSource(source);
       }
     },
   };
+}
+
+// --- Health Auto Export (iOS) REST/JSON biçimi ------------------------------------
+// { data: { metrics: [ { name, units, data: [ { date, qty | Avg/Min/Max | sleep alanları, source } ] } ] } }
+
+const HAE_METRICS = {
+  resting_heart_rate: "rhr",
+  heart_rate_variability: "hrv",
+  heart_rate_variability_sdnn: "hrv",
+  vo2_max: "vo2",
+  step_count: "steps",
+  active_energy: "energy",
+  heart_rate: "hr",
+  sleep_analysis: "sleep",
+};
+
+function parseHealthAutoExport(col, metrics) {
+  for (const metric of metrics) {
+    const key = HAE_METRICS[String(metric.name || "").toLowerCase()];
+    if (!key || !Array.isArray(metric.data)) continue;
+    const kj = /kj/i.test(metric.units || "");
+    for (const p of metric.data) {
+      const source = typeof p.source === "string" && p.source ? p.source.split("|")[0].trim() : "iPhone";
+      if (key === "sleep") {
+        const date = toDateKey(p.sleepEnd || p.inBedEnd || p.date);
+        const deep = toNumber(p.deep) || 0;
+        const rem = toNumber(p.rem) || 0;
+        let core = toNumber(p.core) || 0;
+        const asleep = toNumber(p.asleep) || 0;
+        const total = toNumber(p.totalSleep) ?? deep + rem + core + asleep;
+        if (!core) core = Math.max(0, total - deep - rem);
+        if (!date || !(total > 0)) continue;
+        col.addSleep(date, "deep", deep * 60, source);
+        col.addSleep(date, "rem", rem * 60, source);
+        col.addSleep(date, "core", core * 60, source);
+        col.addSleep(date, "awake", (toNumber(p.awake) || 0) * 60, source);
+      } else {
+        const date = toDateKey(p.date);
+        if (!date) continue;
+        if (key === "hr") {
+          const avg = toNumber(p.Avg ?? p.avg ?? p.qty);
+          if (avg == null) continue;
+          col.addAvg("hr", date, avg);
+          const min = toNumber(p.Min ?? p.min);
+          if (min != null) col.noteHrMin(date, min);
+        } else {
+          let v = toNumber(p.qty);
+          if (v == null) continue;
+          if (key === "energy" && kj) v /= 4.184;
+          if (key === "steps" || key === "energy") col.addSum(key, date, v, source);
+          else col.addAvg(key, date, v);
+        }
+      }
+      col.records += 1;
+      col.countSource(source);
+    }
+  }
 }
 
 // --- Dışa açılan yardımcılar ----------------------------------------------------
@@ -377,10 +442,9 @@ function trimPreview(text) {
 }
 
 /** Elle girilen tek günlük ölçüm → veri seti */
-function ingestManual(m) {
+function ingestManual(m, date = new Date().toISOString().slice(0, 10)) {
   const col = new Collector();
-  const today = new Date().toISOString().slice(0, 10);
-  col.addWide(today, {
+  col.addWide(date, {
     rhr: m.rhr, hrv: m.hrv, vo2: m.vo2, steps: m.steps,
     sleepHours: m.sleepHours, deepMin: m.deepMin, remMin: m.remMin,
   });

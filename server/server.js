@@ -6,7 +6,10 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const os = require("node:os");
 const { Store } = require("./lib/store");
+const { HealthStore } = require("./lib/health");
+const { listEntries, pickHealthEntry, openEntry } = require("./lib/zip");
 const { Jobs } = require("./lib/jobs");
 const { createIngestor, ingestManual, UserError, toNumber } = require("./lib/ingest");
 const { analyze } = require("./lib/analyze");
@@ -84,31 +87,103 @@ function readJson(req, limit = 64 * 1024) {
   });
 }
 
-function streamInto(source, ingestor, limit, { drain = false } = {}) {
+/**
+ * İstek gövdesini (ya da dosya akışını) okuyup sağlık verisine çevirir.
+ * ZIP arşivleri (Apple Sağlık export.zip) geçici dosyaya alınıp içinden okunur.
+ */
+function receiveBody(source, limit, { drain = false } = {}) {
   return new Promise((resolve, reject) => {
+    let mode = null;
+    let ing = null;
+    let out = null;
+    let tmp = null;
+    let bytes = 0;
     let done = false;
-    // İstek gövdesinde hata olursa soketi kapatmadan kalan veriyi boşalt ki yanıt istemciye ulaşsın
+    const cleanup = () => { if (tmp) fs.rm(tmp, { force: true }, () => {}); };
+    // Hata olursa soketi kapatmadan kalan veriyi boşalt ki yanıt istemciye ulaşsın
     const stop = (err) => {
       if (done) return;
       done = true;
+      if (out) out.destroy();
+      cleanup();
       if (drain) source.resume(); else source.destroy();
       reject(err);
     };
     source.on("data", (chunk) => {
       if (done) return;
+      bytes += chunk.length;
+      if (bytes > limit) return stop(new UserError("Dosya 1 GB sınırını aşıyor."));
       try {
-        ingestor.write(chunk);
-        if (ingestor.bytes > limit) stop(new UserError("Dosya 1 GB sınırını aşıyor."));
+        if (!mode) {
+          if (chunk.length >= 4 && chunk.readUInt32LE(0) === 0x04034b50) {
+            mode = "zip";
+            tmp = path.join(os.tmpdir(), `biyokart-${crypto.randomUUID()}.zip`);
+            out = fs.createWriteStream(tmp);
+            out.on("error", stop);
+          } else {
+            mode = "stream";
+            ing = createIngestor();
+          }
+        }
+        if (mode === "zip") {
+          if (!out.write(chunk)) { source.pause(); out.once("drain", () => source.resume()); }
+        } else ing.write(chunk);
       } catch (err) { stop(err); }
     });
-    source.on("end", () => {
+    source.on("end", async () => {
       if (done) return;
       done = true;
-      try { resolve(ingestor.end()); } catch (err) { reject(err); }
+      try {
+        if (mode === "zip") {
+          await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
+          resolve(await ingestZip(tmp, bytes));
+        } else {
+          if (!ing) throw new UserError("Dosya boş görünüyor.");
+          resolve({ collector: ing.collector, ...ing.end() });
+        }
+      } catch (err) { reject(err); } finally { cleanup(); }
     });
-    source.on("error", (err) => stop(err));
+    source.on("error", stop);
   });
 }
+
+async function ingestZip(file, bytes) {
+  const entry = pickHealthEntry(listEntries(file));
+  if (!entry) throw new UserError("ZIP arşivinde export.xml, CSV ya da JSON dosyası bulunamadı.");
+  const info = await receiveBody(openEntry(file, entry), 20 * MAX_UPLOAD);
+  return { ...info, bytes, entryName: entry.name, format: `${info.format}+zip` };
+}
+
+const todayKey = () => new Date().toISOString().slice(0, 10);
+function validDate(v) {
+  const s = String(v || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) return null;
+  return s > todayKey() ? null : s;
+}
+
+// Elle girilen ölçümleri doğrula ve aralık dışını reddet
+const MANUAL_FIELDS = {
+  rhr: [30, 120, "Dinlenik nabız"], hrv: [5, 250, "HRV"], vo2: [10, 90, "VO₂ maks"],
+  sleepHours: [0, 16, "Uyku"], deepMin: [0, 600, "Derin uyku"], remMin: [0, 600, "REM"], steps: [0, 100000, "Adım"],
+};
+function cleanManual(m) {
+  const out = {};
+  for (const [k, [lo, hi, label]] of Object.entries(MANUAL_FIELDS)) {
+    const v = toNumber(m[k]);
+    if (v == null) continue;
+    if (v < lo || v > hi) throw new UserError(`${label} ${lo} ile ${hi} arasında olmalı.`);
+    out[k] = v;
+  }
+  if (!Object.keys(out).length) throw new UserError("En az bir ölçüm gir: dinlenik nabız, HRV, VO₂ maks, uyku ya da adım.");
+  return out;
+}
+
+const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const CONNECTION_KINDS = {
+  ios: "iPhone ve Apple Watch",
+  android: "Android ve Wear OS",
+  webhook: "Diğer cihaz / uygulama",
+};
 
 const firstName = (email) => {
   const local = email.split("@")[0].split(/[._\-+0-9]/).filter(Boolean)[0] || "Kullanıcı";
@@ -127,6 +202,7 @@ function sourceFromName(name, format) {
 }
 
 const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, createdAt: u.createdAt });
+const publicConnection = (c) => ({ id: c.id, kind: c.kind, label: c.label, createdAt: c.createdAt, lastSyncAt: c.lastSyncAt || null, records: c.records || 0, lastSource: c.lastSource || null, tokenHint: c.tokenHint });
 
 function cardMeta(result) {
   const a = result.analysis;
@@ -172,10 +248,35 @@ function dashboardStats(cards) {
 
 function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
   const store = new Store(dataDir);
+  const health = new HealthStore(dataDir);
   const jobs = new Jobs({ pace });
   const loginAttempts = new Map();
 
-  seedDemo(store);
+  seedDemo(store, health);
+
+  const healthView = (user) => ({
+    ...health.summary(user.id),
+    connections: (user.connections || []).map(publicConnection),
+  });
+
+  // Telefon/saat uygulamalarının veri gönderdiği uç (oturum çerezi değil, kişisel anahtar)
+  async function deviceIngest(req, res, url) {
+    if (req.method !== "POST") return fail(res, 405, "Yalnızca POST kabul edilir.");
+    const auth = req.headers.authorization || "";
+    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : url.searchParams.get("anahtar") || "";
+    const found = token ? store.findConnection(sha256(token)) : null;
+    if (!found) return fail(res, 401, "Geçersiz ya da iptal edilmiş senkron anahtarı.");
+    const { user, connection } = found;
+    const info = await receiveBody(req, MAX_UPLOAD, { drain: true });
+    const ds = info.collector.finalize(CONNECTION_KINDS[connection.kind] || "Cihaz");
+    if (!ds.days.length) return fail(res, 422, "Gönderilen veride tanınan bir sağlık kaydı yok.");
+    health.merge(user.id, { key: `device:${connection.id}`, label: ds.sourceName, kind: "device" }, ds);
+    connection.lastSyncAt = new Date().toISOString();
+    connection.records = (connection.records || 0) + ds.records;
+    connection.lastSource = ds.sourceName;
+    store.save();
+    return send(res, 200, { ok: true, days: ds.days.length, records: ds.records, from: ds.days[0].date, to: ds.days[ds.days.length - 1].date });
+  }
 
   const userFrom = (req) => {
     const s = store.getSession(parseCookies(req)[SESSION_COOKIE]);
@@ -251,6 +352,63 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
       }
     }
 
+    // --- sağlık verisi, manuel ölçümler ve cihaz bağlantıları ---
+    if (parts[0] === "health") {
+      if (m === "GET" && !parts[1]) return send(res, 200, healthView(user));
+      if (m === "POST" && parts[1] === "import") {
+        const info = await receiveBody(req, MAX_UPLOAD, { drain: true });
+        const filename = String(url.searchParams.get("filename") || "veri").slice(0, 120);
+        const ds = info.collector.finalize(sourceFromName(filename, info.format.replace("+zip", "")));
+        if (!ds.days.length) return fail(res, 422, "Dosyada tanınan bir sağlık kaydı bulunamadı.");
+        health.merge(user.id, { key: `file:${sha256(ds.sourceName).slice(0, 12)}`, label: ds.sourceName, kind: "file" }, ds);
+        return send(res, 201, { ...healthView(user), imported: { days: ds.days.length, records: ds.records, source: ds.sourceName } });
+      }
+      if (m === "POST" && parts[1] === "manual") {
+        const body = await readJson(req);
+        const date = validDate(body.date);
+        if (!date) return fail(res, 400, "Geçerli bir tarih seç (bugün ya da geçmiş).");
+        health.setManual(user.id, date, cleanManual(body));
+        return send(res, 201, healthView(user));
+      }
+      if (m === "DELETE" && parts[1] === "manual" && parts[2]) {
+        if (!health.deleteManual(user.id, decodeURIComponent(parts[2]))) return fail(res, 404, "Ölçüm bulunamadı.");
+        return send(res, 200, healthView(user));
+      }
+      if (m === "DELETE" && parts[1] === "sources" && parts[2]) {
+        if (!health.removeSource(user.id, decodeURIComponent(parts[2]))) return fail(res, 404, "Kaynak bulunamadı.");
+        return send(res, 200, healthView(user));
+      }
+    }
+
+    if (parts[0] === "connections") {
+      if (m === "POST" && !parts[1]) {
+        const body = await readJson(req);
+        if (!CONNECTION_KINDS[body.kind]) return fail(res, 400, "Geçersiz bağlantı türü.");
+        if ((user.connections || []).length >= 10) return fail(res, 400, "En fazla 10 bağlantı oluşturabilirsin.");
+        const token = `bk_${crypto.randomBytes(24).toString("base64url")}`;
+        const connection = {
+          id: crypto.randomUUID(), kind: body.kind, label: CONNECTION_KINDS[body.kind],
+          tokenHash: sha256(token), tokenHint: token.slice(-4), createdAt: new Date().toISOString(), records: 0,
+        };
+        (user.connections ||= []).push(connection);
+        store.save();
+        const proto = req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http");
+        const endpoint = `${proto}://${req.headers.host}/api/ingest`;
+        return send(res, 201, { connection: publicConnection(connection), token, endpoint });
+      }
+      if (parts[1]) {
+        const i = (user.connections || []).findIndex((c) => c.id === parts[1]);
+        if (i === -1) return fail(res, 404, "Bağlantı bulunamadı.");
+        if (m === "GET") return send(res, 200, { connection: publicConnection(user.connections[i]) });
+        if (m === "DELETE") {
+          const [c] = user.connections.splice(i, 1);
+          if (url.searchParams.get("veri") === "sil") health.removeSource(user.id, `device:${c.id}`);
+          store.save();
+          return send(res, 200, healthView(user));
+        }
+      }
+    }
+
     if (m === "POST" && parts[0] === "jobs" && !parts[1]) {
       jobs.assertCapacity(user.id);
       const q = url.searchParams;
@@ -266,21 +424,32 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
       let input;
       if (ctype === "application/json") {
         const body = await readJson(req);
-        if (body.sample) {
-          const ing = createIngestor();
-          const info = await streamInto(fs.createReadStream(SAMPLE_FILE), ing, MAX_UPLOAD);
-          input = { collector: ing.collector, ...info, filename: "ornek-apple-health.xml", sourceHint: "Apple Watch" };
+        if (body.account) {
+          const ds = health.combined(user.id);
+          if (!ds.days.length) return fail(res, 400, "Hesabında henüz sağlık verisi yok. Cihazını bağla, dosya yükle ya da ölçüm ekle.");
+          const preview = health.preview(user.id);
+          input = { dataset: ds, preview, format: "account", bytes: Buffer.byteLength(preview), filename: "Hesabındaki veri" };
+        } else if (body.sample) {
+          const info = await receiveBody(fs.createReadStream(SAMPLE_FILE), MAX_UPLOAD);
+          input = { dataset: info.collector.finalize("Apple Watch"), preview: info.preview, format: info.format, bytes: info.bytes, filename: "ornek-apple-health.xml" };
         } else if (body.manual) {
-          const { ds, preview, format } = ingestManual(body.manual);
+          const date = validDate(body.manual.date) || todayKey();
+          const values = cleanManual(body.manual);
+          if (body.store) health.setManual(user.id, date, values);
+          const { ds, preview, format } = ingestManual(values, date);
           input = { dataset: ds, preview, format, bytes: Buffer.byteLength(preview), filename: "Elle giriş" };
         } else return fail(res, 400, "Bir dosya, örnek veri ya da elle ölçüm gönder.");
       } else {
         const len = Number(req.headers["content-length"] || 0);
         if (len > MAX_UPLOAD) return fail(res, 413, "Dosya 1 GB sınırını aşıyor.");
-        const ing = createIngestor();
-        const info = await streamInto(req, ing, MAX_UPLOAD, { drain: true });
+        const info = await receiveBody(req, MAX_UPLOAD, { drain: true });
         const filename = String(q.get("filename") || "veri").slice(0, 120);
-        input = { collector: ing.collector, ...info, filename, sourceHint: sourceFromName(filename, info.format) };
+        const ds = info.collector.finalize(sourceFromName(filename, info.format.replace("+zip", "")));
+        // İstenirse dosyayı hesaptaki kalıcı veriye de ekle
+        if (q.get("store") === "1" && ds.days.length) {
+          health.merge(user.id, { key: `file:${sha256(ds.sourceName).slice(0, 12)}`, label: ds.sourceName, kind: "file" }, ds);
+        }
+        input = { dataset: ds, preview: info.preview, format: info.format, bytes: info.bytes, filename: info.entryName ? `${filename} › ${info.entryName}` : filename };
       }
       const job = jobs.start(user.id, input, options);
       return send(res, 202, jobs.view(job));
@@ -349,6 +518,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     res.setHeader("X-Frame-Options", "DENY");
     const url = new URL(req.url, "http://localhost");
     try {
+      if (url.pathname === "/api/ingest") return await deviceIngest(req, res, url);
       if (url.pathname.startsWith("/api/")) {
         // Basit CSRF koruması: değişiklik yapan istekler özel başlık taşımalı
         if (req.method !== "GET" && req.headers["x-biyokart"] !== "1") return fail(res, 403, "İstek reddedildi.");
@@ -371,12 +541,13 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
   });
 
   server.store = store;
+  server.health = health;
   server.jobs = jobs;
   return server;
 }
 
 // Demo hesabını örnek veriden üretilmiş birkaç kartla hazırla
-function seedDemo(store) {
+function seedDemo(store, health) {
   let demo = store.findUser(DEMO.email);
   if (!demo) demo = store.createUser({ email: DEMO.email, name: DEMO.name, ...hashPassword(DEMO.password) });
   if (demo.seeded) return;
@@ -384,6 +555,14 @@ function seedDemo(store) {
   ing.write(fs.readFileSync(SAMPLE_FILE));
   ing.end();
   const ds = ing.collector.finalize("Apple Watch");
+  // Demo hesabında bağlı bir Apple Watch ve senkronlanmış veri hazır olsun
+  const connection = {
+    id: crypto.randomUUID(), kind: "ios", label: CONNECTION_KINDS.ios, tokenHash: sha256(crypto.randomBytes(24).toString("hex")),
+    tokenHint: "demo", createdAt: new Date(Date.now() - 120 * 86400000).toISOString(),
+    lastSyncAt: new Date(Date.now() - 2 * 3600000).toISOString(), records: ds.records, lastSource: "Apple Watch",
+  };
+  demo.connections = [connection];
+  health.merge(demo.id, { key: `device:${connection.id}`, label: "Apple Watch", kind: "device" }, ds);
   const analysis = analyze(ds, {});
   const plan = [["sleep", 9], ["heart", 6], ["recovery", 3], ["age", 1]];
   for (const [type, daysAgo] of plan) {

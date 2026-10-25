@@ -43,6 +43,8 @@
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5m0 3.5v.01M10.3 3.8 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-arrows" viewBox="0 0 24 24"><path d="m9 6-6 6 6 6m6-12 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8m0-4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16m0 4v-4h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9m0-5v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15m0 5v-5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
@@ -75,6 +77,7 @@
         <div>
           <h1 id="greeting">Merhaba</h1>
           <p>Saat verinden üretilen kartların ve son durumun.</p>
+          <button class="sync-pill" type="button" id="sync-pill" data-goto="devices" hidden></button>
         </div>
         <button class="btn btn--primary btn--new" type="button" data-open-tool><svg><use href="#i-plus"/></svg>Yeni kart</button>
       </div>
@@ -131,37 +134,68 @@
       <div class="grid" id="all-grid"></div>
     </section>
 
-    <!-- CİHAZLAR -->
+    <!-- CİHAZLAR VE VERİ -->
     <section id="view-devices" role="tabpanel" aria-labelledby="tab-devices" hidden>
       <div class="page-head">
         <div>
           <h1>Cihazlar ve veri</h1>
-          <p>Kartlarını üretirken kullandığın kaynaklar ve verini nasıl dışa aktaracağın.</p>
+          <p>Saatin ve telefonun verisi buraya akar; kartlar bu veriden üretilir.</p>
         </div>
+        <button class="btn btn--primary" type="button" data-connect><svg><use href="#i-plus"/></svg>Cihaz bağla</button>
       </div>
-      <div class="section-head"><h2>Bağlı kaynaklar</h2></div>
+
+      <div class="data-summary" id="data-summary">
+        <div class="data-summary__nums">
+          <div><span class="data-summary__label">Veri bulunan gün</span><strong id="ds-days">—</strong></div>
+          <div><span class="data-summary__label">Sağlık kaydı</span><strong id="ds-records">—</strong></div>
+          <div><span class="data-summary__label">Tarih aralığı</span><strong id="ds-range">—</strong></div>
+        </div>
+        <div class="coverage" aria-hidden="true">
+          <div class="coverage__grid" id="coverage"></div>
+          <div class="coverage__axis" id="coverage-axis"></div>
+        </div>
+        <p class="data-summary__note" id="ds-note">Son 6 ay · her kare bir gün</p>
+      </div>
+
+      <div class="section-head"><h2>Bağlı cihazlar ve kaynaklar</h2></div>
       <div class="devices" id="devices"></div>
-      <div class="section-head"><h2>Verini nasıl alırsın?</h2></div>
-      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
-        <div class="help-card">
-          <h3>Apple Watch</h3>
-          <ol>
-            <li>iPhone'da <strong>Sağlık</strong> uygulamasını aç.</li>
-            <li>Sağ üstteki profil fotoğrafına dokun.</li>
-            <li><strong>Tüm Sağlık Verilerini Dışa Aktar</strong>'ı seç.</li>
-            <li>Arşivdeki <code>export.xml</code> dosyasını yükle.</li>
-          </ol>
-        </div>
-        <div class="help-card">
-          <h3>Garmin, Galaxy Watch, Fitbit</h3>
-          <p>Uygulamanın dışa aktarma ekranından günlük özetleri <code>CSV</code> olarak indir. Tanınan sütunlar: <code>date</code>, <code>resting_hr</code>, <code>hrv</code>, <code>vo2max</code>, <code>sleep_hours</code>, <code>deep_sleep_min</code>, <code>rem_sleep_min</code>, <code>steps</code>.</p>
-        </div>
-        <div class="help-card">
-          <h3>Örnek dosya</h3>
-          <p>Formatı görmek için 120 günlük örnek Apple Sağlık dışa aktarımını indir ve araçta yükle.</p>
-          <a class="btn btn--ghost btn--sm" href="/samples/ornek-apple-health.xml" download><svg><use href="#i-download"/></svg>ornek-apple-health.xml</a>
-        </div>
+
+      <div class="section-head"><h2>Yeni bağlantı</h2></div>
+      <div class="methods">
+        <article class="method">
+          <span class="method__icon"><svg><use href="#i-watch"/></svg></span>
+          <h3>iPhone ve Apple Watch</h3>
+          <p>Apple Sağlık verisi her gün otomatik olarak gönderilir. Saatin topladığı nabız, HRV, VO₂ maks, uyku ve adım dahil.</p>
+          <button class="btn btn--primary btn--sm" type="button" data-connect="ios">Bağla</button>
+        </article>
+        <article class="method">
+          <span class="method__icon"><svg><use href="#i-phone"/></svg></span>
+          <h3>Android ve Wear OS</h3>
+          <p>Galaxy Watch, Pixel Watch, Garmin ve Fitbit verisi Health Connect üzerinden telefonundan gönderilir.</p>
+          <button class="btn btn--ghost btn--sm" type="button" data-connect="android">Bağla</button>
+        </article>
+        <article class="method">
+          <span class="method__icon"><svg><use href="#i-upload"/></svg></span>
+          <h3>Dosyadan içe aktar</h3>
+          <p>Apple Sağlık <code>export.zip</code>, CSV ya da JSON dosyanı yükle; geçmiş verin hesabına eklenir.</p>
+          <label class="btn btn--ghost btn--sm file-btn">Dosya seç<input type="file" id="import-input" accept=".zip,.xml,.csv,.json,.txt"></label>
+        </article>
       </div>
+
+      <div class="section-head">
+        <h2>Manuel ölçümler</h2>
+        <span class="section-note">Saatinde olmayan ya da başka cihazla ölçtüğün değerler. Aynı gün için cihaz verisinin önüne geçer.</span>
+      </div>
+      <form class="manual-entry" id="manual-entry" novalidate>
+        <div class="field"><label for="me-date">Tarih</label><input class="input" id="me-date" name="date" type="date" required></div>
+        <div class="field"><label for="me-rhr">Dinlenik nabız</label><div class="unit-input"><input class="input" id="me-rhr" name="rhr" type="text" inputmode="decimal" data-min="30" data-max="120" autocomplete="off" placeholder="58"><span>bpm</span></div></div>
+        <div class="field"><label for="me-hrv">HRV</label><div class="unit-input"><input class="input" id="me-hrv" name="hrv" type="text" inputmode="decimal" data-min="5" data-max="250" autocomplete="off" placeholder="55"><span>ms</span></div></div>
+        <div class="field"><label for="me-vo2">VO₂ maks</label><div class="unit-input"><input class="input" id="me-vo2" name="vo2" type="text" inputmode="decimal" data-min="10" data-max="90" autocomplete="off" placeholder="42,5"><span>ml/kg</span></div></div>
+        <div class="field"><label for="me-sleep">Uyku</label><div class="unit-input"><input class="input" id="me-sleep" name="sleepHours" type="text" inputmode="decimal" data-min="0" data-max="16" autocomplete="off" placeholder="7,2"><span>saat</span></div></div>
+        <div class="field"><label for="me-steps">Adım</label><div class="unit-input"><input class="input" id="me-steps" name="steps" type="text" inputmode="numeric" data-min="0" data-max="100000" autocomplete="off" placeholder="9500"><span>adım</span></div></div>
+        <button class="btn btn--primary" type="submit" id="me-submit"><svg><use href="#i-plus"/></svg>Ekle</button>
+      </form>
+      <div class="manual-list" id="manual-list"></div>
     </section>
   </main>
 
@@ -191,25 +225,31 @@
         <!-- 1. Girdi -->
         <section data-pane="input">
           <h3 class="step-title">Verini ekle</h3>
-          <p class="step-lead">Saatinin dışa aktarma dosyasını yükle, örnek veriyle dene ya da değerleri elle gir.</p>
+          <p class="step-lead">Saatinden gelen veriyi kullan, telefonundaki dışa aktarma dosyasını yükle ya da değerleri elle gir.</p>
           <div class="source-tabs" role="radiogroup" aria-label="Veri kaynağı">
-            <button class="source-tab" type="button" role="radio" aria-checked="true" data-source="file"><svg><use href="#i-upload"/></svg><strong>Dosya yükle</strong><small>Apple export.xml, CSV, JSON</small></button>
-            <button class="source-tab" type="button" role="radio" aria-checked="false" data-source="sample"><svg><use href="#i-flask"/></svg><strong>Örnek veriyle dene</strong><small>120 günlük Apple Watch verisi</small></button>
-            <button class="source-tab" type="button" role="radio" aria-checked="false" data-source="manual"><svg><use href="#i-edit"/></svg><strong>Elle gir</strong><small>Saatindeki güncel değerler</small></button>
+            <button class="source-tab" type="button" role="radio" aria-checked="true" data-source="account"><svg><use href="#i-watch"/></svg><strong>Saatimdeki veri</strong><small id="account-tab-sub">Bağlı cihazlar ve ölçümlerin</small></button>
+            <button class="source-tab" type="button" role="radio" aria-checked="false" data-source="file"><svg><use href="#i-upload"/></svg><strong>Dosya yükle</strong><small>export.zip, XML, CSV, JSON</small></button>
+            <button class="source-tab" type="button" role="radio" aria-checked="false" data-source="manual"><svg><use href="#i-edit"/></svg><strong>Elle gir</strong><small>Bugünkü değerler</small></button>
+            <button class="source-tab" type="button" role="radio" aria-checked="false" data-source="sample"><svg><use href="#i-flask"/></svg><strong>Örnek veri</strong><small>120 günlük deneme verisi</small></button>
           </div>
 
-          <div class="source-panel" data-source-panel="file">
+          <div class="source-panel" data-source-panel="account">
+            <div class="account-box" id="account-box"></div>
+          </div>
+
+          <div class="source-panel" data-source-panel="file" hidden>
             <label class="dropzone" id="dropzone">
-              <input type="file" id="file-input" accept=".xml,.csv,.json,.txt,application/xml,text/xml,text/csv,application/json">
+              <input type="file" id="file-input" accept=".zip,.xml,.csv,.json,.txt,application/zip,application/xml,text/xml,text/csv,application/json">
               <span class="dropzone__icon"><svg><use href="#i-upload"/></svg></span>
               <strong>Dosyayı buraya sürükle ya da seç</strong>
-              <small>export.xml (Apple Sağlık), CSV ya da JSON · en fazla 1 GB</small>
+              <small>iPhone: Sağlık › profil › Tüm Sağlık Verilerini Dışa Aktar › <b>export.zip</b> · en fazla 1 GB</small>
             </label>
             <div class="file-pill" id="file-pill" hidden>
               <svg><use href="#i-file"/></svg>
               <div><strong id="file-name"></strong><small id="file-size"></small></div>
               <button class="icon-btn" type="button" id="file-clear" aria-label="Dosyayı kaldır"><svg><use href="#i-close"/></svg></button>
             </div>
+            <label class="check check--block"><input type="checkbox" id="file-store" checked> Bu dosyadaki veriyi hesabıma da kaydet</label>
           </div>
 
           <div class="source-panel" data-source-panel="sample" hidden>
@@ -225,13 +265,15 @@
 
           <div class="source-panel" data-source-panel="manual" hidden>
             <form class="manual-grid" id="manual-form" novalidate>
+              <div class="field"><label for="m-date">Tarih</label><input class="input" id="m-date" name="date" type="date"></div>
               <div class="field"><label for="m-rhr">Dinlenik nabız</label><div class="unit-input"><input class="input" id="m-rhr" name="rhr" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="30" data-max="120" autocomplete="off" placeholder="58"><span>bpm</span></div></div>
               <div class="field"><label for="m-hrv">HRV</label><div class="unit-input"><input class="input" id="m-hrv" name="hrv" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="5" data-max="250" autocomplete="off" placeholder="55"><span>ms</span></div></div>
               <div class="field"><label for="m-vo2">VO₂ maks</label><div class="unit-input"><input class="input" id="m-vo2" name="vo2" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="10" data-max="90" autocomplete="off" placeholder="42,5"><span>ml/kg</span></div></div>
               <div class="field"><label for="m-sleep">Uyku</label><div class="unit-input"><input class="input" id="m-sleep" name="sleepHours" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="0" data-max="16" autocomplete="off" placeholder="7,2"><span>saat</span></div></div>
               <div class="field"><label for="m-steps">Günlük adım</label><div class="unit-input"><input class="input" id="m-steps" name="steps" type="text" inputmode="numeric" pattern="[0-9]+([.,][0-9]+)?" data-min="0" data-max="100000" autocomplete="off" placeholder="9500"><span>adım</span></div></div>
             </form>
-            <p class="step-lead" style="font-size:14px;margin-top:12px">En az bir değer gir. Tek günlük değerlerle trend grafiği yerine yaş normlarıyla karşılaştırma gösterilir.</p>
+            <label class="check check--block"><input type="checkbox" id="manual-store" checked> Bu ölçümleri hesabıma da kaydet</label>
+            <p class="step-lead" style="font-size:14px;margin-top:8px">En az bir değer gir. Tek günlük değerlerle trend grafiği yerine yaş normlarıyla karşılaştırma gösterilir.</p>
           </div>
         </section>
 
@@ -347,6 +389,22 @@
         <span class="saved-note" id="saved-note" hidden><svg><use href="#i-check"/></svg>Panele kaydedildi</span>
         <button class="btn btn--ghost" type="button" id="btn-regen" hidden><svg><use href="#i-refresh"/></svg>Yeniden üret</button>
         <button class="btn btn--primary" type="button" id="btn-next">Devam et</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- CİHAZ BAĞLAMA -->
+  <dialog id="connect" class="fullscreen-sm" aria-labelledby="connect-title">
+    <div class="sheet connect">
+      <div class="sheet__head">
+        <h2 id="connect-title">Cihaz bağla</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Kapat"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="sheet__body" id="connect-body"></div>
+      <div class="sheet__foot">
+        <span class="sync-wait" id="sync-wait" hidden><span class="spinner" aria-hidden="true"></span>İlk veri bekleniyor…</span>
+        <span class="spacer"></span>
+        <button class="btn btn--primary" type="button" id="connect-done" hidden>Tamam</button>
       </div>
     </div>
   </dialog>

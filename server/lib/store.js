@@ -38,6 +38,13 @@ class Store {
   // --- kullanıcılar -----------------------------------------------------------
   findUser(email) { return Object.values(this.db.users).find((u) => u.email === email) || null; }
   getUser(id) { return this.db.users[id] || null; }
+  findConnection(tokenHash) {
+    for (const user of Object.values(this.db.users)) {
+      const connection = (user.connections || []).find((c) => c.tokenHash === tokenHash);
+      if (connection) return { user, connection };
+    }
+    return null;
+  }
   createUser(fields) {
     const id = crypto.randomUUID();
     const user = { id, createdAt: new Date().toISOString(), ...fields };

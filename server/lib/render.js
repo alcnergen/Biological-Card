@@ -93,7 +93,7 @@ function lineChart(series, { x, y, w, h, color, label }) {
     + `<path d="${d} L${ex.toFixed(1)} ${y + h} L${sx.toFixed(1)} ${y + h} Z" fill="url(#fade)"/>`
     + `<path d="${d}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/>`
     + `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="14" fill="${color}" fill-opacity="0.25"/><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="7" fill="${color}"/>`
-    + `<text x="${x}" y="${y + h + 24}" font-size="11" fill="#fff" fill-opacity="0.35">13 hafta önce</text>`
+    + `<text x="${x}" y="${y + h + 24}" font-size="11" fill="#fff" fill-opacity="0.35">${series.length} hafta önce</text>`
     + `<text x="${x + w}" y="${y + h + 24}" font-size="11" fill="#fff" fill-opacity="0.35" text-anchor="end">bu hafta</text>`;
 }
 

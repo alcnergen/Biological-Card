@@ -40,20 +40,24 @@
   }
 
   // ---------- Durum ----------
-  const state = { user: null, stats: null, cards: [], filter: "all", view: "overview", newIds: new Set() };
+  const state = { user: null, stats: null, cards: [], health: null, filter: "all", view: "overview", newIds: new Set() };
 
   async function load() {
     renderSkeletons();
     try {
-      const data = await api("/api/dashboard");
-      Object.assign(state, { user: data.user, stats: data.stats, cards: data.cards });
+      const [data, health] = await Promise.all([api("/api/dashboard"), api("/api/health")]);
+      Object.assign(state, { user: data.user, stats: data.stats, cards: data.cards, health });
       renderUser();
       renderStats();
       renderGrids();
-      renderDevices();
+      renderHealth();
     } catch (err) {
       toast(err.message, "error");
     }
+  }
+
+  async function refreshHealth() {
+    try { state.health = await api("/api/health"); renderHealth(); } catch { /* sessizce geç */ }
   }
 
   function renderUser() {
@@ -121,22 +125,312 @@
     $("#cards-count").textContent = state.cards.length ? `${state.cards.length} kart, en yeniden eskiye.` : "Henüz kart yok — ilkini üret.";
   }
 
-  function renderDevices() {
-    const bySource = new Map();
-    for (const c of state.cards) {
-      const s = bySource.get(c.source) || { count: 0, last: c.createdAt, records: 0 };
-      s.count += 1;
-      s.records += c.records || 0;
-      if (c.createdAt > s.last) s.last = c.createdAt;
-      bySource.set(c.source, s);
+  // ---------- Sağlık verisi ve cihazlar ----------
+  const COVER_DAYS = 182;
+  const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const relTime = (iso) => {
+    const mins = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (mins < 1) return "az önce";
+    if (mins < 60) return `${mins} dk önce`;
+    if (mins < 60 * 24) return `${Math.round(mins / 60)} sa önce`;
+    return relDate(iso).toLocaleLowerCase("tr");
+  };
+
+  function coverageHtml(h) {
+    const have = new Set(h.dates);
+    const manual = new Set(h.manual.map((m) => m.date));
+    const end = new Date();
+    const start = new Date(end);
+    start.setDate(start.getDate() - (COVER_DAYS - 1));
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // pazartesiye hizala
+    const cells = [];
+    const months = [];
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const k = dayKey(d);
+      cells.push(`<i class="${manual.has(k) ? "manual" : have.has(k) ? "on" : ""}" title="${k}"></i>`);
+      if (d.getDate() === 1) months.push(d.toLocaleDateString("tr-TR", { month: "short" }));
     }
-    const rows = [...bySource.entries()].map(([name, s]) => `<div class="device">
-        <span class="device__icon">${icon(/iphone|telefon/i.test(name) ? "phone" : "watch")}</span>
-        <div><strong>${esc(name)}</strong><br><small>${s.count} kart · ${nf(s.records)} kayıt · son kullanım ${esc(relDate(s.last).toLocaleLowerCase("tr"))}</small></div>
-        <span class="status">Veri alındı</span>
-      </div>`);
-    $("#devices").innerHTML = rows.length ? rows.join("") : `<div class="device"><span class="device__icon">${icon("watch")}</span><div><strong>Henüz bir kaynak yok</strong><br><small>İlk dosyanı yüklediğinde saatin burada görünür.</small></div><span class="status status--off">Bekliyor</span></div>`;
+    return { grid: cells.join(""), axis: months.map((m) => `<span>${esc(m)}</span>`).join("") };
   }
+
+  function lastSync(h) {
+    return h.connections.map((c) => c.lastSyncAt).filter(Boolean).sort().pop() || null;
+  }
+
+  function renderHealth() {
+    const h = state.health;
+    if (!h) return;
+    // Özet
+    $("#ds-days").textContent = nf(h.totalDays);
+    $("#ds-records").textContent = h.records ? compact(h.records) : "0";
+    $("#ds-range").textContent = h.from ? `${fmtDate(h.from)} – ${fmtDate(h.to)}` : "—";
+    const cov = coverageHtml(h);
+    $("#coverage").innerHTML = cov.grid;
+    $("#coverage-axis").innerHTML = cov.axis;
+    $("#ds-note").textContent = "Son 6 ay · her kare bir gün · turuncu: cihaz ya da dosya, yeşil: manuel ölçüm";
+
+    // Bağlantılar ve içe aktarılan dosyalar
+    const rows = h.connections.map((c) => {
+      const src = h.sources.find((x) => x.key === `device:${c.id}`);
+      const status = c.lastSyncAt ? `<span class="status">Senkron ${esc(relTime(c.lastSyncAt))}</span>` : '<span class="status status--wait">İlk veri bekleniyor</span>';
+      return `<div class="device">
+        <span class="device__icon">${icon(c.kind === "ios" ? "watch" : "phone")}</span>
+        <div><strong>${esc(c.lastSource ? `${c.lastSource} · ${c.label}` : c.label)}</strong><br>
+          <small>${src ? `${nf(src.days)} gün · ${nf(c.records)} kayıt · ${esc(fmtDate(src.from))} – ${esc(fmtDate(src.to))}` : `Anahtar …${esc(c.tokenHint)} · ${esc(fmtDate(c.createdAt))} tarihinde oluşturuldu`}</small></div>
+        <div class="device__actions">${status}<button class="icon-btn" type="button" data-remove-connection="${esc(c.id)}" aria-label="Bağlantıyı kaldır">${icon("trash")}</button></div>
+      </div>`;
+    }).concat(h.sources.filter((x) => x.kind === "file").map((x) => `<div class="device">
+        <span class="device__icon">${icon("file")}</span>
+        <div><strong>${esc(x.label)} · dosyadan</strong><br><small>${nf(x.days)} gün · ${nf(x.records)} kayıt · ${esc(fmtDate(x.from))} – ${esc(fmtDate(x.to))}</small></div>
+        <div class="device__actions"><span class="status">İçe aktarıldı ${esc(relTime(x.updatedAt))}</span><button class="icon-btn" type="button" data-remove-source="${esc(x.key)}" aria-label="Bu dosyanın verisini sil">${icon("trash")}</button></div>
+      </div>`));
+    $("#devices").innerHTML = rows.length ? rows.join("") : `<div class="device"><span class="device__icon">${icon("watch")}</span><div><strong>Henüz bağlı cihaz yok</strong><br><small>Saatini bağla ya da bir dışa aktarma dosyası yükle.</small></div><button class="btn btn--primary btn--sm" type="button" data-connect>Cihaz bağla</button></div>`;
+
+    // Manuel ölçümler
+    const fmtEntry = (m) => [
+      m.rhr != null && `${nf(m.rhr)} bpm`, m.hrv != null && `HRV ${nf(m.hrv)} ms`, m.vo2 != null && `VO₂ ${nf(m.vo2, 1)}`,
+      m.sleepHours != null && `uyku ${fmtH(m.sleepHours)}`, m.steps != null && `${nf(m.steps)} adım`,
+    ].filter(Boolean).join(" · ");
+    $("#manual-list").innerHTML = h.manual.slice(0, 30).map((m) => `<div class="manual-row">
+        <time datetime="${esc(m.date)}">${esc(fmtDate(m.date))}</time><span>${esc(fmtEntry(m))}</span>
+        <button class="icon-btn" type="button" data-remove-manual="${esc(m.date)}" aria-label="${esc(fmtDate(m.date))} ölçümünü sil">${icon("trash")}</button>
+      </div>`).join("");
+
+    // Genel bakıştaki durum satırı
+    const pill = $("#sync-pill");
+    const ls = lastSync(h);
+    pill.hidden = false;
+    pill.classList.toggle("is-off", !h.totalDays);
+    pill.textContent = h.totalDays
+      ? `${h.sourceName} · ${nf(h.totalDays)} günlük veri${ls ? ` · son senkron ${relTime(ls)}` : ""}`
+      : "Henüz saat verisi yok · cihaz bağla";
+
+    // Araçtaki "Saatimdeki veri" kutusu
+    $("#account-tab-sub").textContent = h.totalDays ? `${nf(h.totalDays)} gün · ${h.sourceName}` : "Henüz veri yok";
+    $("#account-box").innerHTML = h.totalDays
+      ? `<div class="account-box__head"><span class="method__icon">${icon("watch")}</span><div><strong>${nf(h.totalDays)} günlük veri · ${esc(h.sourceName)}</strong>
+           <small>${esc(fmtDate(h.from))} – ${esc(fmtDate(h.to))}${ls ? ` · son senkron ${esc(relTime(ls))}` : ""} · ${nf(h.records)} kayıt</small></div></div>
+         <div class="coverage"><div class="coverage__grid">${cov.grid}</div><div class="coverage__axis">${cov.axis}</div></div>
+         <div class="account-box__actions"><button class="btn btn--ghost btn--sm" type="button" data-goto-devices>${icon("sync")}Cihazları yönet</button></div>`
+      : `<div class="account-box__head"><span class="method__icon">${icon("watch")}</span><div><strong>Hesabında henüz saat verisi yok</strong>
+           <small>Saatini bağladığında ya da dosya yüklediğinde veri burada birikir ve kartlar ondan üretilir.</small></div></div>
+         <div class="account-box__actions"><button class="btn btn--primary btn--sm" type="button" data-goto-devices data-then-connect>Cihaz bağla</button><button class="btn btn--ghost btn--sm" type="button" data-pick-source="file">Dosya yükle</button></div>`;
+    if (tool.open && T.step === "input") updateFoot();
+  }
+
+  // Dosyayı doğrudan hesaba aktar
+  $("#import-input").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    toast(`${f.name} içe aktarılıyor…`);
+    try {
+      const res = await fetch(`/api/health/import?filename=${encodeURIComponent(f.name)}`, {
+        method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-Biyokart": "1" },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Dosya içe aktarılamadı.");
+      state.health = data;
+      renderHealth();
+      toast(`${nf(data.imported.days)} günlük veri eklendi (${data.imported.source}).`);
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  // Manuel ölçüm ekle
+  const meForm = $("#manual-entry");
+  $("#me-date").max = dayKey(new Date());
+  $("#me-date").value = dayKey(new Date());
+  meForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { date: $("#me-date").value };
+    let ok = true;
+    $$("input[data-min]", meForm).forEach((i) => {
+      const valid = fieldOk(i);
+      i.setAttribute("aria-invalid", String(!valid));
+      if (!valid) ok = false;
+      const v = parseNum(i.value);
+      if (v != null && valid) body[i.name] = v;
+    });
+    if (!ok) return toast("Aralık dışındaki değerleri düzelt.", "error");
+    if (Object.keys(body).length < 2) return toast("En az bir ölçüm gir.", "error");
+    try {
+      state.health = await api("/api/health/manual", { method: "POST", body });
+      renderHealth();
+      $$("input[data-min]", meForm).forEach((i) => { i.value = ""; });
+      toast("Ölçüm kaydedildi.");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const rm = e.target.closest("[data-remove-manual]");
+    const rs = e.target.closest("[data-remove-source]");
+    const rc = e.target.closest("[data-remove-connection]");
+    try {
+      if (rm) {
+        state.health = await api(`/api/health/manual/${encodeURIComponent(rm.dataset.removeManual)}`, { method: "DELETE" });
+        toast("Ölçüm silindi.");
+      } else if (rs) {
+        if (!confirm("Bu dosyadan aktarılan tüm veriler silinsin mi?")) return;
+        state.health = await api(`/api/health/sources/${encodeURIComponent(rs.dataset.removeSource)}`, { method: "DELETE" });
+        toast("Veri silindi.");
+      } else if (rc) {
+        if (!confirm("Bağlantı kaldırılsın mı? Anahtar geçersiz olur; cihaz artık veri gönderemez.")) return;
+        const alsoData = confirm("Bu cihazdan gelen veriler de silinsin mi?\n\nTamam: verileri sil · İptal: verileri sakla");
+        state.health = await api(`/api/connections/${encodeURIComponent(rc.dataset.removeConnection)}${alsoData ? "?veri=sil" : ""}`, { method: "DELETE" });
+        toast("Bağlantı kaldırıldı.");
+      } else return;
+      renderHealth();
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  // ---------- Cihaz bağlama ----------
+  const connectDlg = $("#connect");
+  const connectBody = $("#connect-body");
+  let connectPoll = null;
+  const KIND_INFO = {
+    ios: { title: "iPhone ve Apple Watch", icon: "watch", sub: "Apple Sağlık verisi otomatik gönderilir" },
+    android: { title: "Android ve Wear OS", icon: "phone", sub: "Galaxy Watch, Pixel Watch, Garmin, Fitbit (Health Connect)" },
+    webhook: { title: "Diğer cihaz ya da uygulama", icon: "sync", sub: "JSON gönderebilen her araç" },
+  };
+
+  const copyField = (label, value) => `<div class="copy-field"><code>${esc(value)}</code><button class="btn btn--ghost btn--sm" type="button" data-copy="${esc(value)}" aria-label="${esc(label)} kopyala">${icon("copy")}Kopyala</button></div>`;
+  const JSON_EXAMPLE = `{
+  "source": "Galaxy Watch",
+  "days": [
+    { "date": "2026-10-24", "resting_hr": 57, "hrv": 62,
+      "vo2max": 45.1, "sleep_hours": 7.3, "deep_sleep_min": 80,
+      "rem_sleep_min": 95, "steps": 10234 }
+  ]
+}`;
+
+  function openConnect(kind) {
+    stopConnectPoll();
+    $("#sync-wait").hidden = true;
+    $("#connect-done").hidden = true;
+    if (!kind) {
+      $("#connect-title").textContent = "Cihaz bağla";
+      connectBody.innerHTML = `<h3 class="step-title">Hangi cihazı kullanıyorsun?</h3>
+        <p class="step-lead">Bağlantı kurulunca saatinin verisi her gün kendiliğinden hesabına gelir.</p>
+        <div class="connect-kinds">${Object.entries(KIND_INFO).map(([k, v]) => `<button class="source-tab" type="button" data-connect-kind="${k}">${icon(v.icon)}<strong>${esc(v.title)}</strong><small>${esc(v.sub)}</small></button>`).join("")}</div>
+        <div class="callout">Uygulama kurmak istemiyor musun? iPhone'da <b>Sağlık › profil › Tüm Sağlık Verilerini Dışa Aktar</b> ile oluşan <code>export.zip</code> dosyasını <b>Dosyadan içe aktar</b> ile yükleyebilirsin.</div>`;
+    } else createConnection(kind);
+    if (!connectDlg.open) connectDlg.showModal();
+  }
+
+  async function createConnection(kind) {
+    const info = KIND_INFO[kind];
+    $("#connect-title").textContent = info.title;
+    connectBody.innerHTML = '<div class="error-state"><span class="spinner" aria-hidden="true"></span><p>Kişisel senkron anahtarın oluşturuluyor…</p></div>';
+    try {
+      const { connection, token, endpoint } = await api("/api/connections", { method: "POST", body: { kind } });
+      await refreshHealth();
+      connectBody.innerHTML = connectGuide(kind, endpoint, token);
+      $("#sync-wait").hidden = false;
+      $("#connect-done").hidden = false;
+      $("#connect-done").textContent = "Daha sonra bitireceğim";
+      waitForFirstSync(connection.id);
+    } catch (err) {
+      connectBody.innerHTML = `<div class="error-state"><span class="error-state__icon">${icon("alert")}</span><p>${esc(err.message)}</p></div>`;
+    }
+  }
+
+  function connectGuide(kind, endpoint, token) {
+    const li = (html) => `<li><div>${html}</div></li>`;
+    const target = (urlLabel) => [
+      li(`${urlLabel}:${copyField("Adresi", endpoint)}`),
+      li(`İstek başlığı (header) ekle: anahtar <code>Authorization</code>, değer:${copyField("Anahtarı", `Bearer ${token}`)}
+        <small>Bu anahtar yalnızca şimdi gösterilir. Kaybedersen bağlantıyı kaldırıp yenisini oluştur.</small>`),
+    ].join("");
+    const jsonBody = li(`Gövde JSON olsun. Desteklenen biçim:<pre>${esc(JSON_EXAMPLE)}</pre><small>Health Auto Export biçimi ve Apple Sağlık export.xml de kabul edilir.</small>`);
+
+    if (kind === "ios") {
+      return `<h3 class="step-title">iPhone'unu bağla</h3>
+        <p class="step-lead">Apple, Sağlık verisini web uygulamalarıyla doğrudan paylaşmaz. Bu yüzden verini iPhone'dan otomatik gönderen <b>Health Auto Export</b> uygulamasını kullanıyoruz; Apple Watch'un topladığı her şey iPhone'daki Sağlık uygulamasından okunur.</p>
+        <ol class="connect-steps">
+          ${li("App Store'dan <b>Health Auto Export – JSON+CSV</b> uygulamasını kur ve Sağlık verilerine okuma izni ver.")}
+          ${li("Uygulamada <b>Automations</b> bölümünde yeni bir otomasyon oluştur, tür olarak <b>REST API</b> seç.")}
+          ${target("Adres (URL)")}
+          ${li("Biçim <b>JSON</b>, veri türü <b>Health Metrics</b>. Şu metrikleri seç: Resting Heart Rate, Heart Rate Variability, VO2 Max, Heart Rate, Step Count, Sleep Analysis.<small>İlk gönderimde tarih aralığını <b>son 6 ay</b> yap; böylece geçmiş verin de gelir.</small>")}
+          ${li("Otomasyonu kaydet ve bir kez elle çalıştır. Sonrasında veri arka planda düzenli olarak gelir.")}
+        </ol>
+        <div class="callout">Menü adları uygulamanın sürümüne göre biraz farklı olabilir. Uygulama kurmadan da <code>export.zip</code> dosyasını <b>Dosyadan içe aktar</b> ile yükleyebilirsin.</div>`;
+    }
+    if (kind === "android") {
+      return `<h3 class="step-title">Android telefonunu bağla</h3>
+        <p class="step-lead">Galaxy Watch, Pixel Watch, Garmin ve Fitbit verisini telefonundaki <b>Health Connect</b> toplar. Bu veriyi düzenli olarak dışarı gönderebilen bir otomasyon uygulamasıyla Biyokart'a iletebilirsin.</p>
+        <ol class="connect-steps">
+          ${li("Saatinin uygulamasında (Samsung Health, Fitbit, Garmin Connect, Pixel Watch) <b>Health Connect</b> eşitlemesini aç.")}
+          ${li("Health Connect verisini okuyup HTTP isteği (webhook) gönderebilen bir otomasyon uygulaması kur ve günlük bir görev oluştur.")}
+          ${target("POST isteğinin adresi")}
+          ${jsonBody}
+        </ol>
+        <div class="callout">Otomasyon kurmak istemezsen: Samsung Health, Garmin Connect ya da Fitbit'ten dışa aktardığın CSV dosyasını <b>Dosyadan içe aktar</b> ile yükleyebilirsin.</div>`;
+    }
+    return `<h3 class="step-title">Kendi aracından veri gönder</h3>
+      <p class="step-lead">JSON gönderebilen her cihaz ya da uygulama bu adrese veri yollayabilir.</p>
+      <ol class="connect-steps">
+        ${target("POST isteğinin adresi")}
+        ${jsonBody}
+        ${li(`Deneme için:<pre>curl -X POST ${esc(endpoint)} \\
+  -H "Authorization: Bearer ${esc(token)}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"days":[{"date":"${dayKey(new Date())}","resting_hr":58,"steps":9000}]}'</pre>`)}
+      </ol>`;
+  }
+
+  function stopConnectPoll() { clearTimeout(connectPoll); connectPoll = null; }
+
+  function waitForFirstSync(id) {
+    const tick = async () => {
+      try {
+        const { connection } = await api(`/api/connections/${encodeURIComponent(id)}`);
+        if (connection.lastSyncAt) {
+          await refreshHealth();
+          const src = state.health.sources.find((x) => x.key === `device:${id}`);
+          $("#sync-wait").hidden = true;
+          $("#connect-done").textContent = "Tamam";
+          connectBody.insertAdjacentHTML("afterbegin", `<div class="callout callout--ok" style="margin:0 0 18px">${icon("check")} Bağlantı çalışıyor: ${esc(connection.lastSource || "Cihaz")} üzerinden ${nf(src ? src.days : 0)} günlük veri alındı (${nf(connection.records)} kayıt). Artık kart üretebilirsin.</div>`);
+          connectBody.scrollTop = 0;
+          return;
+        }
+      } catch { /* bir sonraki denemede */ }
+      if (connectDlg.open) connectPoll = setTimeout(tick, 3000);
+    };
+    connectPoll = setTimeout(tick, 3000);
+  }
+
+  connectDlg.addEventListener("close", () => { stopConnectPoll(); refreshHealth(); });
+  $("#connect-done").addEventListener("click", () => connectDlg.close());
+  connectBody.addEventListener("click", async (e) => {
+    const k = e.target.closest("[data-connect-kind]");
+    if (k) createConnection(k.dataset.connectKind);
+    const c = e.target.closest("[data-copy]");
+    if (c) {
+      try { await navigator.clipboard.writeText(c.dataset.copy); }
+      catch {
+        const ta = document.createElement("textarea");
+        ta.value = c.dataset.copy;
+        document.body.append(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      c.innerHTML = `${icon("check")}Kopyalandı`;
+      setTimeout(() => { c.innerHTML = `${icon("copy")}Kopyala`; }, 1800);
+    }
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-connect]");
+    if (b) openConnect(b.dataset.connect || null);
+    const g = e.target.closest("[data-goto-devices]");
+    if (g) {
+      if (tool.open) tool.close();
+      showView("devices");
+      if (g.hasAttribute("data-then-connect")) openConnect(null);
+    }
+    const ps = e.target.closest("[data-pick-source]");
+    if (ps) $(`.source-tab[data-source="${ps.dataset.pickSource}"]`).click();
+  });
 
   // ---------- Sekmeler ----------
   const VIEWS = ["overview", "cards", "devices"];
@@ -250,7 +544,6 @@
       detail.close();
       renderStats(true);
       renderGrids();
-      renderDevices();
       toast("Kart silindi.");
     } catch (err) { toast(err.message, "error"); }
   });
@@ -339,7 +632,7 @@
 
   function manualValues() {
     const out = {};
-    $$("#manual-form input").forEach((i) => {
+    $$("#manual-form input[data-min]").forEach((i) => {
       const v = parseNum(i.value);
       if (v != null && fieldOk(i)) out[i.name] = v;
     });
@@ -347,9 +640,10 @@
   }
 
   function inputValid() {
+    if (T.source === "account") return Boolean(state.health && state.health.totalDays);
     if (T.source === "file") return Boolean(T.file);
     if (T.source === "manual") {
-      const inputs = $$("#manual-form input");
+      const inputs = $$("#manual-form input[data-min]");
       inputs.forEach((i) => i.setAttribute("aria-invalid", String(!fieldOk(i))));
       return Object.keys(manualValues()).length > 0 && inputs.every(fieldOk);
     }
@@ -368,10 +662,13 @@
     T.inputDirty = true;
     T.profileDirty = false;
     T.savedCardId = null;
-    // Her açılışta temiz bir akış: varsayılan kaynak ve seçenekler
-    $('.source-tab[data-source="file"]').click();
+    // Her açılışta temiz bir akış: hesapta veri varsa onu, yoksa dosya yüklemeyi öner
+    const hasData = Boolean(state.health && state.health.totalDays);
+    $(`.source-tab[data-source="${hasData ? "account" : "file"}"]`).click();
     setFile(null);
     $("#manual-form").reset();
+    $("#m-date").max = dayKey(new Date());
+    $("#m-date").value = dayKey(new Date());
     $('[data-type="age"]').click();
     $('[data-theme="auto"]').click();
     $('[data-sex=""]').click();
@@ -408,14 +705,14 @@
   const dropzone = $("#dropzone");
   function setFile(f) {
     if (f && f.size > 1024 ** 3) { toast("Dosya 1 GB sınırını aşıyor.", "error"); return; }
-    if (f && !/\.(xml|csv|json|txt)$/i.test(f.name)) { toast("Desteklenen biçimler: .xml, .csv, .json", "error"); return; }
+    if (f && !/\.(zip|xml|csv|json|txt)$/i.test(f.name)) { toast("Desteklenen biçimler: .zip, .xml, .csv, .json", "error"); return; }
     T.file = f || null;
     T.inputDirty = true;
     dropzone.hidden = Boolean(f);
     $("#file-pill").hidden = !f;
     if (f) {
       $("#file-name").textContent = f.name;
-      $("#file-size").textContent = `${fmtBytes(f.size)} · ${/\.xml$/i.test(f.name) ? "Apple Sağlık dışa aktarımı" : /\.json$/i.test(f.name) ? "JSON" : "CSV"}`;
+      $("#file-size").textContent = `${fmtBytes(f.size)} · ${/\.zip$/i.test(f.name) ? "ZIP arşivi (Apple Sağlık export.zip)" : /\.xml$/i.test(f.name) ? "Apple Sağlık dışa aktarımı" : /\.json$/i.test(f.name) ? "JSON" : "CSV"}`;
     } else fileInput.value = "";
     updateFoot();
   }
@@ -611,8 +908,17 @@
     showGenerating({ uploading: T.source === "file" });
     try {
       let v;
-      if (T.source === "file") v = await uploadFile(T.file, q);
-      else v = await api(`/api/jobs?${q}`, { method: "POST", body: T.source === "sample" ? { sample: true } : { manual: manualValues() } });
+      let body;
+      if (T.source === "file") {
+        if ($("#file-store").checked) q.set("store", "1");
+        v = await uploadFile(T.file, q);
+      } else {
+        if (T.source === "account") body = { account: true };
+        else if (T.source === "sample") body = { sample: true };
+        else body = { manual: { ...manualValues(), date: $("#m-date").value }, store: $("#manual-store").checked };
+        v = await api(`/api/jobs?${q}`, { method: "POST", body });
+      }
+      if ((T.source === "file" && $("#file-store").checked) || (T.source === "manual" && body.store)) refreshHealth();
       T.inputDirty = false;
       T.profileDirty = false;
       $("#upload-bar").hidden = true;
@@ -656,7 +962,9 @@
     T.blobUrl = URL.createObjectURL(new Blob([r.svg], { type: "image/svg+xml" }));
     $("#result-img").src = T.blobUrl;
     $("#result-img").alt = `${r.title} kartı`;
-    const header = r.format === "manual" ? "// elle girilen ölçümler" : `// ${r.filename} · ${fmtBytes(r.bytes)} · ${nf(a.records)} kayıt`;
+    const header = r.format === "manual" ? "// elle girilen ölçümler"
+      : r.format === "account" ? `// hesabındaki birleşik veri · ${nf(a.records)} kayıt · son 30 gün`
+      : `// ${r.filename} · ${fmtBytes(r.bytes)} · ${nf(a.records)} kayıt`;
     $("#result-raw").textContent = `${header}\n\n${r.preview}`;
     $("#result-tag").className = `tag tag--${r.type}`;
     $("#result-tag").textContent = r.typeLabel;
@@ -687,7 +995,6 @@
       state.newIds.add(card.id);
       renderStats(true);
       renderGrids();
-      renderDevices();
       toast("Kart panele eklendi.");
       updateFoot();
     } catch (err) {
@@ -697,7 +1004,11 @@
   }
 
   // ---------- Başlat ----------
-  const initial = { "#kartlar": "cards", "#cihazlar": "devices" }[location.hash] || "overview";
-  showView(initial, { push: false });
+  const viewFromHash = () => ({ "#kartlar": "cards", "#cihazlar": "devices" }[location.hash] || "overview");
+  showView(viewFromHash(), { push: false });
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#yeni") openTool();
+    else showView(viewFromHash(), { push: false });
+  });
   load().then(() => { if (location.hash === "#yeni") openTool(); });
 })();
