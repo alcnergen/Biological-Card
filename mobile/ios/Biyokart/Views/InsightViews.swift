@@ -81,6 +81,8 @@ struct TodayView: View {
                     if let s = cards.summary, !s.empty {
                         BioAgeCard(summary: s)
                         MetricGrid(summary: s)
+                        if let findings = s.findings, !findings.isEmpty { FindingsCard(findings: findings) }
+                        PanelShortcuts()
                         if let factors = s.bioAge?.factors, !factors.isEmpty { FactorsCard(factors: factors) }
                         if let insights = s.insights, !insights.isEmpty { InsightsCard(insights: insights) }
                         PrimaryButton(title: "Bu veriden kart oluştur") { showNewCard = true }
@@ -160,6 +162,8 @@ private struct BioAgeCard: View {
                     Text(delta < 0 ? "Bedenin takviminden \(-delta) yaş genç" : delta > 0 ? "Takviminden \(delta) yaş önde" : "Takviminle aynı ritimde")
                         .font(.headline)
                     Text("Takvim yaşı \(Int(age))").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(b.method == "phenoage" ? "Kan değerleriyle (PhenoAge)" : "Saat verisiyle tahmin")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     if let t = summary.trend?.bio, abs(t) >= 0.5 {
                         Label(t < 0 ? "Dönem başına göre \(String(format: "%.1f", -t)) yıl gençleşti" : "Dönem başına göre \(String(format: "%.1f", t)) yıl arttı",
                               systemImage: t < 0 ? "arrow.down.right" : "arrow.up.right")
@@ -231,6 +235,61 @@ private struct FactorsCard: View {
                 }
             }
         }
+    }
+}
+
+/// Kılavuz eşiklerine göre bulgular: şiddet simge + yazıyla, yalnızca renge dayanmaz
+private struct FindingsCard: View {
+    let findings: [Summary.Finding]
+
+    private func style(_ severity: String) -> (String, String, Color) {
+        switch severity {
+        case "urgent": return ("Acil", "exclamationmark.triangle.fill", Color(red: 0.82, green: 0.23, blue: 0.23))
+        case "consult": return ("Hekime danış", "exclamationmark.triangle.fill", Color(red: 0.93, green: 0.51, blue: 0.35))
+        case "watch": return ("İzle", "eye.fill", Color(red: 0.98, green: 0.70, blue: 0.10))
+        default: return ("Bilgi", "info.circle.fill", Theme.muted)
+        }
+    }
+
+    var body: some View {
+        Card {
+            Text("Klinik bulgular").font(.headline)
+            ForEach(findings) { f in
+                let st = style(f.severity)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Image(systemName: st.1).foregroundStyle(st.2).font(.caption)
+                        Text(st.0).font(.caption.weight(.bold))
+                        Text(f.title).font(.subheadline.weight(.semibold))
+                    }
+                    Text(f.detail).font(.footnote).foregroundStyle(Theme.muted)
+                }
+            }
+            Text("Tıbbi tanı değildir. Acil belirtilerde 112'yi ara.").font(.caption2).foregroundStyle(Theme.muted)
+        }
+    }
+}
+
+/// Kan tahlili ve beslenme koçu web panelinde: şifresiz geçişle ilgili sekmeyi açar
+private struct PanelShortcuts: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        HStack(spacing: 12) {
+            shortcut("Kan tahlili ekle", symbol: "testtube.2", tab: "saglik")
+            shortcut("Beslenme ve diyetisyen", symbol: "fork.knife", tab: "beslenme")
+        }
+    }
+    private func shortcut(_ title: String, symbol: String, tab: String) -> some View {
+        Button { Task { await model.openPanel(to: tab) } } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(Theme.accent).font(.title3)
+                Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.white).multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
     }
 }
 

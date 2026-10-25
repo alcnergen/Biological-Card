@@ -162,7 +162,8 @@ struct WelcomeView: View {
 
     private let items: [(String, String)] = [
         ("heart.fill", "Dinlenik nabız ve nabız"),
-        ("waveform.path.ecg", "Kalp atış hızı değişkenliği (HRV)"),
+        ("waveform.path.ecg", "HRV ve ritim bildirimleri"),
+        ("drop.fill", "Tansiyon ve kan oksijeni"),
         ("lungs.fill", "VO₂ maks"),
         ("bed.double.fill", "Uyku evreleri"),
         ("figure.walk", "Adım ve aktif enerji"),

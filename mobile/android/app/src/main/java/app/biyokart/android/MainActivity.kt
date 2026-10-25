@@ -116,9 +116,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Kartları şifre sormadan panelde aç */
-    fun openPanel(open: (String) -> Unit) = viewModelScope.launch {
+    fun openPanel(to: String? = null, open: (String) -> Unit) = viewModelScope.launch {
         val token = prefs.token ?: return@launch
-        try { open(Api(prefs.server).webLogin(token)) } catch (e: Exception) { error = e.message }
+        try { open(Api(prefs.server).webLogin(token, to)) } catch (e: Exception) { error = e.message }
     }
 
     private fun normalizedServer(): String {
@@ -345,6 +345,7 @@ private fun NoHealthConnectScreen(onInstall: () -> Unit) = Screen {
 private val SHARED_DATA = listOf(
     Icons.Filled.Favorite to "Dinlenik nabız ve nabız",
     Icons.Filled.MonitorHeart to "Kalp atış hızı değişkenliği (HRV)",
+    Icons.Filled.Bloodtype to "Tansiyon ve kan oksijeni",
     Icons.Filled.Air to "VO₂ maks",
     Icons.Filled.Bedtime to "Uyku evreleri",
     Icons.Filled.DirectionsWalk to "Adım ve aktif kalori",
@@ -419,7 +420,8 @@ private fun AccountConnect(vm: MainViewModel) {
 
 private val LABELS = mapOf(
     "rhr" to "Dinlenik nabız", "hr" to "Nabız", "hrv" to "HRV", "vo2" to "VO₂ maks", "steps" to "Adım",
-    "energy" to "Aktif kalori", "sleep" to "Uyku", "history" to "Geçmiş veri", "background" to "Arka plan",
+    "energy" to "Aktif kalori", "sleep" to "Uyku", "spo2" to "Kan oksijeni", "resp" to "Solunum", "bp" to "Tansiyon",
+    "history" to "Geçmiş veri", "background" to "Arka plan",
 )
 
 @OptIn(ExperimentalLayoutApi::class)

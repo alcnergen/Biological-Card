@@ -223,7 +223,7 @@ const publicConnection = (c) => ({
 });
 const originOf = (req) => `${req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http")}://${req.headers.host}`;
 const cleanText = (v, max = 60) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").trim().slice(0, max) : "") || null;
-const PERMISSION_KEYS = ["rhr", "hrv", "vo2", "hr", "steps", "energy", "sleep", "profile", "history", "background"];
+const PERMISSION_KEYS = ["rhr", "hrv", "vo2", "hr", "steps", "energy", "sleep", "spo2", "resp", "bp", "rhythm", "profile", "history", "background"];
 
 function cardMeta(result) {
   const a = result.analysis;
@@ -456,7 +456,10 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     // Uygulamadan panele şifresiz geçiş: 5 dakikalık, tek kullanımlık giriş bağlantısı
     if (m === "POST" && p === "/api/device/web-login") {
       const t = crypto.randomBytes(24).toString("base64url");
-      magicLinks.set(t, { userId: user.id, expires: Date.now() + 5 * 60 * 1000 });
+      // İsteğe bağlı hedef sekme (uygulamadaki "Kan tahlili ekle", "Beslenme koçu" gibi kısayollar)
+      const body = await readJson(req).catch(() => ({}));
+      const to = ["saglik", "beslenme", "kartlar", "cihazlar"].includes(body.to) ? body.to : null;
+      magicLinks.set(t, { userId: user.id, to, expires: Date.now() + 5 * 60 * 1000 });
       return send(res, 201, { url: `${originOf(req)}/giris/tek?t=${t}` });
     }
 
@@ -901,7 +904,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
           return res.end();
         }
         const token = store.createSession(entry.userId, SESSION_TTL);
-        res.writeHead(302, { Location: "/panel", "Set-Cookie": sessionCookie(req, token, SESSION_TTL / 1000) });
+        res.writeHead(302, { Location: entry.to ? `/panel#${entry.to}` : "/panel", "Set-Cookie": sessionCookie(req, token, SESSION_TTL / 1000) });
         return res.end();
       }
       if (url.pathname === "/.well-known/apple-app-site-association") {

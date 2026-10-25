@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -41,6 +44,9 @@ class HealthReader(private val context: Context) {
             "steps" to HealthPermission.getReadPermission(StepsRecord::class),
             "energy" to HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
             "sleep" to HealthPermission.getReadPermission(SleepSessionRecord::class),
+            "spo2" to HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+            "resp" to HealthPermission.getReadPermission(RespiratoryRateRecord::class),
+            "bp" to HealthPermission.getReadPermission(BloodPressureRecord::class),
         )
 
         /** 30 günden eski veri ve uygulama kapalıyken okuma. Eski Health Connect sürümlerinde bulunmayabilir. */
@@ -119,6 +125,32 @@ class HealthReader(private val context: Context) {
             readAll(Vo2MaxRecord::class, range)
                 .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
                 .forEach { (date, list) -> day(date).put("vo2max", list.map { it.vo2MillilitersPerMinuteKilogram }.average()) }
+        }
+
+        if (has("spo2")) {
+            readAll(OxygenSaturationRecord::class, range)
+                .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
+                .forEach { (date, list) ->
+                    val values = list.map { it.percentage.value }
+                    day(date).put("spo2", values.average()).put("spo2_min", values.min())
+                }
+        }
+
+        if (has("resp")) {
+            readAll(RespiratoryRateRecord::class, range)
+                .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
+                .forEach { (date, list) -> day(date).put("respiratory_rate", list.map { it.rate }.average()) }
+        }
+
+        if (has("bp")) {
+            readAll(BloodPressureRecord::class, range)
+                .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
+                .forEach { (date, list) ->
+                    list.forEach { countOrigin(it.metadata.dataOrigin.packageName) }
+                    day(date)
+                        .put("systolic", list.map { it.systolic.inMillimetersOfMercury }.average())
+                        .put("diastolic", list.map { it.diastolic.inMillimetersOfMercury }.average())
+                }
         }
 
         if (has("sleep")) {

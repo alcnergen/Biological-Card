@@ -5,7 +5,8 @@ struct Summary: Decodable {
     struct Period: Decodable { let from: String; let to: String; let days: Int }
     struct Profile: Decodable { let age: Double; let sexLabel: String; let ageKnown: Bool }
     struct Factor: Decodable, Identifiable { let key: String; let label: String; let years: Double; var id: String { key } }
-    struct BioAge: Decodable { let value: Double; let delta: Double; let factors: [Factor] }
+    struct BioAge: Decodable { let value: Double; let delta: Double; let method: String?; let methodLabel: String?; let factors: [Factor] }
+    struct Finding: Decodable, Identifiable { let id: String; let severity: String; let area: String; let title: String; let detail: String }
     struct Metrics: Decodable { let rhr: Double?; let hrv: Double?; let vo2: Double?; let sleepH: Double?; let steps: Double? }
     struct Trend: Decodable { let rhr: Double?; let hrv: Double?; let bio: Double? }
     struct Recovery: Decodable { let score: Int; let label: String }
@@ -24,6 +25,7 @@ struct Summary: Decodable {
     let sleep: Sleep?
     let heart: Heart?
     let insights: [String]?
+    let findings: [Finding]?
 }
 
 struct CardMeta: Decodable, Identifiable, Hashable {

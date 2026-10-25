@@ -25,10 +25,23 @@ final class HealthKitService {
         Metric(key: "hr", identifier: .heartRate, unit: bpm, options: .discreteAverage),
         Metric(key: "steps", identifier: .stepCount, unit: .count(), options: .cumulativeSum),
         Metric(key: "energy", identifier: .activeEnergyBurned, unit: .kilocalorie(), options: .cumulativeSum),
+        Metric(key: "spo2", identifier: .oxygenSaturation, unit: .percent(), options: .discreteAverage),
+        Metric(key: "resp", identifier: .respiratoryRate, unit: bpm, options: .discreteAverage),
+        Metric(key: "sbp", identifier: .bloodPressureSystolic, unit: .millimeterOfMercury(), options: .discreteAverage),
+        Metric(key: "dbp", identifier: .bloodPressureDiastolic, unit: .millimeterOfMercury(), options: .discreteAverage),
+    ]
+
+    /// Apple Watch'un ritim bildirimleri: düzensiz ritim (olası AF), düşük ve yüksek nabız
+    static let events: [(key: String, type: HKCategoryTypeIdentifier)] = [
+        ("afib", .irregularHeartRhythmEvent),
+        ("lowHr", .lowHeartRateEvent),
+        ("highHr", .highHeartRateEvent),
     ]
 
     var sampleTypes: [HKSampleType] {
-        Self.metrics.map { HKQuantityType($0.identifier) } + [HKCategoryType(.sleepAnalysis)]
+        Self.metrics.map { HKQuantityType($0.identifier) }
+            + [HKCategoryType(.sleepAnalysis)]
+            + Self.events.map { HKCategoryType($0.type) }
     }
 
     private var readTypes: Set<HKObjectType> {
@@ -95,6 +108,23 @@ final class HealthKitService {
                     else { quantity = stats.averageQuantity() }
                     if let quantity { out[Self.dayKey(stats.startDate)] = quantity.doubleValue(for: metric.unit) }
                 }
+                continuation.resume(returning: out)
+            }
+            store.execute(query)
+        }
+    }
+
+    /// Bir bildirim türünün gün gün sayısı
+    func dailyEvents(_ type: HKCategoryTypeIdentifier, from start: Date, to end: Date) async throws -> [String: Double] {
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKSampleQuery(sampleType: HKCategoryType(type), predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, error in
+                if let error, (error as? HKError)?.code != .errorNoData {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                var out: [String: Double] = [:]
+                for s in samples ?? [] { out[Self.dayKey(s.startDate), default: 0] += 1 }
                 continuation.resume(returning: out)
             }
             store.execute(query)

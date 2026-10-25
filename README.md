@@ -1,16 +1,60 @@
 # Biyokart
 
-Akıllı saat verisini (Apple Watch, Garmin, Galaxy Watch, Fitbit) biyolojik yaş, kalp sağlığı, uyku ve toparlanma kartlarına dönüştüren web uygulaması. Tanıtım sitesi, giriş ekranı, kullanıcı paneli ve panelin içinde çalışan kart üretim aracından oluşur. Telefona ve bilgisayara uygulama olarak kurulabilir (PWA); saat boyutundaki ekranlar için ayrı bir özet görünümü vardır.
+Akıllı saat verisinden (Apple Watch, Garmin, Galaxy Watch, Fitbit) ve kan tahlillerinden **yayımlanmış tıbbi çalışmalara dayanan biyolojik yaş** hesaplayan, saatle saptanabilen durumlar için kılavuz temelli geri bildirim veren, verilerini bilen bir **beslenme koçu** ve **diyetisyen randevusu** sunan uygulama. Uygulama şu parçalardan oluşur:
 
-Harici bağımlılık yoktur; Node.js 20+ yeterlidir.
+- Tanıtım sitesi
+- Web paneli: telefona PWA olarak da kurulabilir
+- iOS ve Android uygulamaları ([`mobile/`](mobile/))
+- Saat görünümü
+
+**Telefonuna kurup denemek için: [KURULUM.md](KURULUM.md)**
+
+Node.js 20+ gerekir. Tek bağımlılık beslenme koçu için `@anthropic-ai/sdk`'dır.
 
 ```
+npm install
 npm start          # http://localhost:3000
 npm test           # birim + API testleri
 npm run dev        # üretim animasyonu ~3 kat hızlı
 ```
 
-Demo hesabı: `demo@biyokart.app` / `biyokart123`. Herhangi bir e-posta ve şifreyle de girilebilir; ilk girişte hesap oluşturulur, sonraki girişlerde şifre kontrol edilir.
+Demo hesapları:
+
+- `demo@biyokart.app` / `biyokart123`: saat verisi, örnek kan tahlili ve Pro üyelik.
+- `diyetisyen@biyokart.app` / `biyokart123`: diyetisyen paneli.
+
+Herhangi bir e-posta ve şifreyle de girilebilir. İlk girişte hesap oluşturulur, sonraki girişlerde şifre kontrol edilir.
+
+## Biyolojik yaş: nasıl hesaplanır
+
+Her katsayı hakemli bir yayından gelir. Kaynaklar `server/lib/science.js` içinde DOI'leriyle tutulur ve panelde gösterilir.
+
+- **Kan biyolojik yaşı (PhenoAge):** [Levine ve ark., *Aging* 2018](https://doi.org/10.18632/aging.101414).
+  - Kullanılan değerler: albümin, kreatinin, açlık glukozu, CRP, lenfosit %, MCV, RDW, ALP, lökosit ve takvim yaşı.
+  - Bu değerlerden 10 yıllık ölüm riski, oradan da aynı riske sahip ortalama kişinin yaşı hesaplanır.
+  - Son 12 ayda 9 değerin hepsi girilmişse gösterilen biyolojik yaş budur.
+  - Uygulama yayımlanmış hesap örneğiyle doğrulanmıştır (`test/science.test.js`).
+- **Saat verisiyle tahmin:** her ölçüm için meta-analizlerdeki tüm nedenlere bağlı ölüm risk oranı alınır. Bu oran, PhenoAge'in Gompertz sabitiyle yaş farkına çevrilir: `yıl = ln(RR) / 0,090165`.
+  - VO₂ maks: [Kodama 2009](https://doi.org/10.1001/jama.2009.681), yaş normları [FRIEND 2015](https://doi.org/10.1016/j.mayocp.2015.07.026)
+  - Dinlenik nabız: [Zhang 2016](https://doi.org/10.1503/cmaj.150535)
+  - Adım: [Paluch 2022](https://doi.org/10.1016/S2468-2667(21)00302-9)
+  - Uyku: [Cappuccio 2010](https://doi.org/10.1093/sleep/33.5.585)
+  - Tansiyon: [Ettehad 2016](https://doi.org/10.1016/S0140-6736(15)01225-8)
+  - Toplam etki ±12 yılla sınırlıdır.
+- **Klinik bulgular** (`server/lib/findings.js`): her bulgu ilgili kılavuzun eşiğini, ne anlama geldiğini, ne yapılması gerektiğini ve kaynağını gösterir. Şiddet dört düzeydir: bilgi, izle, hekime danış, acil. Kapsanan durumlar ve kılavuzlar:
+  - Bradikardi (ACC/AHA/HRS 2018)
+  - Taşikardi
+  - Düzensiz ritim bildirimi / olası AF (2023 AF kılavuzu)
+  - Yükselmiş tansiyon, hipertansiyon ve hipertansif kriz (ESC 2024, ACC/AHA 2017)
+  - Düşük gece SpO₂ ve yüksek solunum hızı
+  - Kısa uyku (AASM/SRS)
+  - Düşük kondisyon ve düşük adım
+  - HRV düşüşü
+  - Prediyabet ve diyabet (ADA 2025)
+  - Kolesterol (AHA/ACC 2018), hs-CRP
+  - Anemi, demir eksikliği, D vitamini, TSH
+
+Biyokart tanı koymaz; bu her ekranda belirtilir.
 
 ## Sayfalar
 
@@ -18,7 +62,9 @@ Demo hesabı: `demo@biyokart.app` / `biyokart123`. Herhangi bir e-posta ve şifr
 | --- | --- |
 | `/` | Tanıtım sitesi |
 | `/giris` | Giriş ekranı ve demo hesabı kutusu |
-| `/panel` | Panel: istatistikler, kart ızgarası, kart üretim aracı (`/panel#yeni` aracı doğrudan açar) |
+| `/panel` | Panel: genel bakış, kart ızgarası, kart üretim aracı (`/panel#yeni` aracı doğrudan açar) |
+| `/panel#saglik` | Biyolojik yaş, etkenler, klinik bulgular, haftalık eğilim grafikleri, kan tahlilleri ve kaynaklar |
+| `/panel#beslenme` | Beslenme koçu (Pro) ve diyetisyen randevuları; diyetisyen hesabında "Danışanlar" paneli |
 | `/saat` | Saat görünümü: tek bakışta biyolojik yaş, toparlanma, nabız. Dokun, kaydır ya da döner taçla geçiş yapılır |
 
 ## Veri: telefon, saat ve manuel ölçüm
@@ -28,7 +74,11 @@ Her kullanıcının sağlık verisi hesabında kalıcı olarak tutulur (`data/he
 - **Telefon uygulamaları (önerilen):** `mobile/` klasöründeki iOS (HealthKit) ve Android (Health Connect) uygulamaları, kullanıcının izin verdiği verileri doğrudan telefondan okur ve arka planda eşitler. Apple Watch verisi iPhone'daki Sağlık uygulamasından; Galaxy Watch, Pixel Watch, Garmin ve Fitbit verisi Health Connect'ten gelir. Kullanıcının tek adımı sistemin "verilerimi paylaş" onayıdır: uygulama hesabı kendiliğinden oluşturur ya da paneldeki QR kodla mevcut hesaba eşleşir. Ayrıntılar: [`mobile/README.md`](mobile/README.md).
 - **Dosyadan:** Apple Sağlık `export.zip`, CSV ya da JSON hesaba aktarılabilir.
 - **Geliştiriciler için:** Panelden oluşturulan webhook anahtarıyla `POST /api/ingest` uç noktasına JSON gönderilebilir; Health Auto Export biçimi de kabul edilir.
-- **Manuel ölçüm:** Tarihli dinlenik nabız, HRV, VO₂ maks, uyku ve adım girişi. Aynı güne yapılan girişler birleşir.
+- **Manuel ölçüm:** Tarihli dinlenik nabız, HRV, VO₂ maks, uyku ve adım girişi. Aynı güne yapılan girişler birleşir. Tansiyon (`sbp`, `dbp`) ve SpO₂ API ile de girilebilir.
+- **Telefondan okunanlar:**
+  - Nabız, HRV, VO₂ maks, adım ve uyku.
+  - Tansiyon, kan oksijeni ve solunum hızı.
+  - iOS'ta Apple Watch'un düzensiz ritim ve düşük/yüksek nabız bildirimleri.
 
 Senkron ucu `POST /api/ingest` şunları kabul eder:
 - Health Auto Export JSON'u
@@ -49,18 +99,26 @@ Senkron ucu `POST /api/ingest` şunları kabul eder:
 3. **Üretim:** dosya akış halinde sunucuya yüklenir ve okunur. İş beş aşamadan geçer; panel ilerlemeyi her 0,8 saniyede bir sorgular. Her aşama gerçek işi yapar ve en az belirli bir süre görünür kalır, bu yüzden tam üretim yaklaşık 27 saniye sürer. Bu süre `GEN_PACE` ile ölçeklenir (`0` = beklemesiz).
 4. **Sonuç:** ham veri ile üretilen kart sürüklenebilir önce/sonra görünümünde gösterilir. **Kaydet** kartı panele ekler ve istatistikleri günceller. **Yeniden üret**, aynı veriyle yeni bir tasarım varyantı üretir; dosya tekrar yüklenmez.
 
-Biyolojik yaş; VO₂ maks, dinlenik nabız, HRV, uyku süresi ve adım sayısının yaş ve cinsiyet normlarıyla karşılaştırılmasıyla tahmin edilir (`server/lib/analyze.js`). Bu bir tahmindir, tıbbi teşhis değildir.
+Kartlardaki biyolojik yaş, yukarıda anlatılan hesaptır. Hesapta tam kan paneli varsa PhenoAge, yoksa saat verisiyle tahmin kullanılır.
 
 ## Yapı
 
 ```
 server/server.js        HTTP sunucusu, API, statik dosyalar
 server/lib/ingest.js    Akış halinde XML/CSV/JSON ayrıştırma → günlük özetler
-server/lib/analyze.js   Biyolojik yaş, kalp, uyku, toparlanma hesapları
+server/lib/analyze.js   Analiz: metrikler, eğilim serileri, kart verisi
+server/lib/science.js   PhenoAge ve yaşam tarzı yaşı (yayımlanmış katsayılar)
+server/lib/findings.js  Kılavuz temelli klinik bulgular
+server/lib/labs.js      Kan testi kataloğu, birim dönüşümleri, referans aralıkları
+server/lib/appointments.js  Diyetisyen profili, boş saatler, randevular, .ics
+server/lib/nutrition.js Beslenme koçu (Claude API, araçlarla kullanıcı verisine erişim)
 server/lib/render.js    600×750 SVG kart çizimi
 server/lib/jobs.js      Aşamalı üretim işleri
 server/lib/store.js     Dosya tabanlı depo (data/)
-app/                    Giriş, panel ve saat ekranları
+app/                    Giriş, panel (panel.js), sağlık/beslenme/diyetisyen (care.js) ve saat ekranları
+scripts/add-expert.js   Diyetisyen hesabı ekler
+scripts/mobile-config.js  Telefon uygulamalarını sunucu adresine ayarlar
+Dockerfile              Sunucu imajı (/data kalıcı disk)
 samples/                120 günlük örnek Apple Sağlık dışa aktarımı
 scripts/make-sample.js  Örnek dosyayı yeniden üretir
 index.html, css/, js/   Tanıtım sitesi
@@ -85,6 +143,11 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `GET /api/summary` (ya da Bearer ile `/api/device/summary`): hesaptaki veriden canlı biyolojik yaş, toparlanma, uyku ve yorumlar
 - Uygulama içi kartlar: `/api/device/dashboard`, `/api/device/cards/…`, `/api/device/jobs…` (Bearer) panelin aynı uçlarını kullanır
 - `POST /api/ingest`: cihazlardan veri alır. Gövdedeki `permissions` alanı izin verilen veri türlerini bildirir; `days` boşsa yalnızca durum güncellenir. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
+- `GET /api/labs`: katalog ve tahliller (her değer için yüksek/düşük/normal) · `POST /api/labs` `{date, note, values: {anahtar: {value, unit}}}` · `DELETE /api/labs/:id`
+- `GET /api/billing` · `POST /api/billing/checkout`: yalnızca `BILLING_TEST_MODE=1` iken 30 günlük Pro açar
+- `GET /api/experts` · `GET /api/experts/:id/slots` · `GET`/`POST /api/appointments` `{expertId, start, note, shareData}` · `POST /api/appointments/:id/cancel` · `GET /api/appointments/:id/ics`
+- Diyetisyen: `GET`/`PUT /api/expert/me` · `GET /api/expert/appointments` · `PUT /api/expert/appointments/:id/notes` · `GET /api/expert/clients/:userId` (yalnızca danışan veri paylaşımına onay verdiyse ve randevu iptal edilmediyse)
+- Beslenme koçu (Pro): `GET /api/nutrition` · `POST /api/nutrition/chat` `{conversationId, text}` → `{reply, proposals}` · `GET`/`DELETE /api/nutrition/:id`. Koç randevuyu yalnızca önerir; randevu kullanıcı onaylayınca `POST /api/appointments` ile oluşur
 - `POST /api/jobs?type=&theme=&age=&sex=&filename=&store=1`: gövde ham dosya (`application/octet-stream`, zip dahil) ya da `{account: true}` / `{sample: true}` / `{manual: {...}, store: true}`
 - `GET /api/jobs/:id` · `POST /api/jobs/:id/regenerate` · `POST /api/jobs/:id/save`
 - `GET /api/cards/:id/svg` (`?indir=1` dosya olarak indirir) · `DELETE /api/cards/:id`
@@ -98,6 +161,9 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 | `GEN_PACE` | `1` | Üretim aşamalarının asgari süre çarpanı |
 | `APPLE_TEAM_ID` | — | Tanımlıysa iOS Universal Links için `apple-app-site-association` yayınlanır |
 | `ANDROID_CERT_SHA256` | — | Tanımlıysa Android App Links için `assetlinks.json` yayınlanır |
+| `ANTHROPIC_API_KEY` | — | Beslenme koçu için. Yoksa koç kapalıdır, diğer her şey çalışır |
+| `NUTRITION_DAILY_LIMIT` | `60` | Kullanıcı başına günlük koç mesajı |
+| `BILLING_TEST_MODE` | — | `1` ise Pro ödeme alınmadan açılır (yalnızca deneme) |
 | `COOKIE_SECURE` | — | `1` ise çerez yalnızca HTTPS'te gönderilir (proxy `X-Forwarded-Proto: https` gönderiyorsa kendiliğinden açılır) |
 
 ## Bilinen sınırlar
@@ -106,3 +172,5 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - Web sitesi HealthKit'e ya da Health Connect'e doğrudan erişemez; otomatik eşitleme `mobile/` klasöründeki telefon uygulamalarıyla yapılır. Uygulamaların mağazalarda yayınlanması gerekir.
 - 4 GB'tan büyük (ZIP64) arşivler desteklenmez; bu durumda içindeki `export.xml` çıkarılıp yüklenmelidir.
 - Depo tek sunuculuk, dosya tabanlı bir yapıdır; çok sunuculu kurulum için gerçek bir veritabanına taşınmalıdır.
+- Ödeme sağlayıcısı bağlı değildir; Pro yalnızca test modunda açılır. Mobil uygulama içinde satış için StoreKit / Play Billing gerekir.
+- Randevu bildirimleri (e-posta/SMS) yoktur; randevu `.ics` ile takvime eklenir ve panelde görünür.

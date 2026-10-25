@@ -26,8 +26,8 @@ class PrivacyActivity : ComponentActivity() {
             ) {
                 Text("Biyokart sağlık verini nasıl kullanır?", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
                 listOf(
-                    "Neyi okur: Yalnızca izin verdiğin türleri okur: dinlenik nabız, nabız, HRV, VO₂ maks, adım, aktif kalori ve uyku. Hiçbir veriyi Health Connect'e yazmaz.",
-                    "Ne için: Biyolojik yaşını, kalp sağlığını, uyku skorunu ve toparlanmanı hesaplayıp kartlara dönüştürmek için.",
+                    "Neyi okur: Yalnızca izin verdiğin türleri okur: dinlenik nabız, nabız, HRV, VO₂ maks, tansiyon, kan oksijeni, solunum hızı, adım, aktif kalori ve uyku. Hiçbir veriyi Health Connect'e yazmaz.",
+                    "Ne için: Biyolojik yaşını hesaplamak, kalp, tansiyon ve uyku için kılavuzlara dayalı geri bildirim vermek ve kartlara dönüştürmek için.",
                     "Nereye gönderir: Günlük özetler (ham ölçümler değil) yalnızca bağladığın Biyokart hesabına şifreli bağlantıyla gönderilir. Veriler satılmaz, reklam için kullanılmaz.",
                     "Kontrol sende: İzinleri Ayarlar › Health Connect › Uygulama izinleri › Biyokart'tan istediğin an kapatabilirsin. Uygulamada \"Bağlantıyı kes\" ile gönderimi durdurur, paneldeki Cihazlar sekmesinden gönderilmiş verileri silebilirsin.",
                 ).forEach { Text(it, color = Color(0xFFD6D4DC), fontSize = 15.sp, lineHeight = 22.sp) }

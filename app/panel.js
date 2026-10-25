@@ -301,7 +301,8 @@
   };
   const PERMISSION_LABELS = {
     rhr: "Dinlenik nabız", hrv: "HRV", vo2: "VO₂ maks", hr: "Nabız", steps: "Adım", energy: "Aktif enerji",
-    sleep: "Uyku", profile: "Yaş ve cinsiyet", history: "Geçmiş veri", background: "Arka planda eşitleme",
+    sleep: "Uyku", spo2: "Kan oksijeni", resp: "Solunum", bp: "Tansiyon", rhythm: "Ritim bildirimleri",
+    profile: "Yaş ve cinsiyet", history: "Geçmiş veri", background: "Arka planda eşitleme",
   };
   let pairTimer = null;
 

@@ -47,6 +47,14 @@ struct DayPayload: Encodable {
     var deep_min: Double?
     var rem_min: Double?
     var awake_min: Double?
+    var spo2: Double?
+    var spo2_min: Double?
+    var respiratory_rate: Double?
+    var systolic: Double?
+    var diastolic: Double?
+    var afib_events: Double?
+    var low_hr_events: Double?
+    var high_hr_events: Double?
 }
 
 struct SyncPayload: Encodable {
@@ -99,8 +107,9 @@ struct APIClient {
     }
 
     /// Panele şifresiz geçiş için 5 dakikalık giriş bağlantısı
-    func webLogin(token: String) async throws -> URL {
-        let res: [String: String] = try await send("/api/device/web-login", method: "POST", body: nil, token: token)
+    /// - Parameter to: panelde açılacak sekme (saglik, beslenme, kartlar)
+    func webLogin(token: String, to: String? = nil) async throws -> URL {
+        let res: [String: String] = try await send("/api/device/web-login", method: "POST", body: to.map { ["to": $0] }, token: token)
         guard let s = res["url"], let url = URL(string: s) else { throw APIError(message: "Panel bağlantısı alınamadı.", status: 0) }
         return url
     }

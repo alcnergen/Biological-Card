@@ -37,7 +37,7 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
-        NSHealthShareUsageDescription: "Biyokart; dinlenik nabız, HRV, VO₂ maks, nabız, adım, aktif enerji ve uyku verilerini okuyarak biyolojik yaşını, kalp sağlığını, uykunu ve toparlanmanı hesaplar. Veriler yalnızca senin Biyokart hesabına gönderilir."
+        NSHealthShareUsageDescription: "Biyokart; dinlenik nabız, HRV, VO₂ maks, nabız, ritim bildirimleri, tansiyon, kan oksijeni, solunum hızı, adım, aktif enerji ve uyku verilerini okuyarak biyolojik yaşını hesaplar ve kalp, tansiyon ve uyku için kılavuzlara dayalı geri bildirim verir. Veriler yalnızca senin Biyokart hesabına gönderilir."
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [app.biyokart.sync]
         # Paneldeki QR kodun açtığı biyokart://bagla bağlantısı

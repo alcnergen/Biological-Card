@@ -5,7 +5,7 @@ Web uygulamaları HealthKit'e (iPhone) ve Health Connect'e (Android) erişemez. 
 | | iOS (`ios/`) | Android (`android/`) |
 | --- | --- | --- |
 | Veri kaynağı | Apple Sağlık (HealthKit). Apple Watch verisi buraya eşitlenir | Health Connect. Galaxy Watch, Pixel Watch, Garmin ve Fitbit buraya yazar |
-| Okunanlar | Dinlenik nabız, nabız, HRV (SDNN), VO₂ maks, adım, aktif enerji, uyku evreleri, doğum tarihi ve cinsiyet | Dinlenik nabız, nabız, HRV (RMSSD), VO₂ maks, adım, aktif kalori, uyku evreleri |
+| Okunanlar | Dinlenik nabız, nabız, HRV (SDNN), VO₂ maks, tansiyon, kan oksijeni, solunum hızı, düzensiz ritim / düşük ve yüksek nabız bildirimleri, adım, aktif enerji, uyku evreleri, doğum tarihi ve cinsiyet | Dinlenik nabız, nabız, HRV (RMSSD), VO₂ maks, tansiyon, kan oksijeni, solunum hızı, adım, aktif kalori, uyku evreleri |
 | İlk eşitleme | Son 6 ay | Son 6 ay (geçmiş veri izni verilirse; yoksa Health Connect en fazla 30 gün verir) |
 | Arka planda | HealthKit arka plan teslimi (yeni ölçüm gelince uyanır) ve 4 saatte bir `BGAppRefreshTask` | WorkManager, 6 saatte bir (arka plan okuma izni verildiyse; yoksa uygulama açılınca) |
 | Gereksinim | iOS 17+, Xcode 15+, HealthKit yetkili bir Apple Developer hesabı | Android 9+ (API 28), Health Connect |
@@ -44,6 +44,8 @@ Kullanıcının verdiği tek karar, işletim sisteminin **"Sağlık verilerini B
 6. **Bağlantıyı kesme:**
    - Uygulamada "Bağlantıyı kes" anahtarı iptal eder; gönderilmiş veriler hesapta kalır.
    - Panelden bağlantı kaldırılırsa uygulama bunu ilk istekte fark eder ve oturumu kapatır.
+
+Telefona yükleme adımları (ücretsiz Apple ID, TestFlight, APK): [`../KURULUM.md`](../KURULUM.md). Uygulamaları kendi sunucuna ayarlamak için `node scripts/mobile-config.js --server https://…` yeterlidir.
 
 ## iOS'u derleme
 

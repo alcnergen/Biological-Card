@@ -33,7 +33,9 @@ class Api(private val baseUrl: String) {
             .put("token", linkToken).put("platform", "android").put("deviceName", deviceName).put("appVersion", appVersion))
 
     /** Panele şifresiz geçiş için 5 dakikalık giriş bağlantısı */
-    suspend fun webLogin(token: String): String = call("POST", "/api/device/web-login", JSONObject(), token).getString("url")
+    /** [to]: panelde açılacak sekme (saglik, beslenme, kartlar) */
+    suspend fun webLogin(token: String, to: String? = null): String =
+        call("POST", "/api/device/web-login", JSONObject().apply { to?.let { put("to", it) } }, token).getString("url")
 
     suspend fun status(token: String): JSONObject = call("GET", "/api/device/me", null, token)
 

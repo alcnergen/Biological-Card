@@ -2,6 +2,8 @@ package app.biyokart.android
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import android.text.format.DateUtils
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -282,6 +285,8 @@ private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: (
             else -> {
                 BioAge(s)
                 Metrics(s)
+                s.optJSONArray("findings")?.takeIf { it.length() > 0 }?.let { Findings(it) }
+                PanelShortcuts(main)
                 s.optJSONObject("bioAge")?.optJSONArray("factors")?.takeIf { it.length() > 0 }?.let { arr ->
                     Panel {
                         Text("Neler etkiliyor", color = Color.White, fontWeight = FontWeight.Bold)
@@ -307,6 +312,51 @@ private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: (
     }
 }
 
+/** Kılavuz eşiklerine göre bulgular: şiddet simge + yazıyla, yalnızca renge dayanmaz */
+@Composable
+private fun Findings(arr: org.json.JSONArray) {
+    Panel {
+        Text("Klinik bulgular", color = Color.White, fontWeight = FontWeight.Bold)
+        for (i in 0 until arr.length()) {
+            val f = arr.getJSONObject(i)
+            val (label, color, icon) = when (f.optString("severity")) {
+                "urgent" -> Triple("Acil", Color(0xFFD03B3B), Icons.Filled.Warning)
+                "consult" -> Triple("Hekime danış", Color(0xFFEC835A), Icons.Filled.Warning)
+                "watch" -> Triple("İzle", Color(0xFFFAB219), Icons.Filled.Visibility)
+                else -> Triple("Bilgi", MutedColor, Icons.Filled.Info)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
+                    Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(f.optString("title"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(f.optString("detail"), color = MutedColor, fontSize = 13.sp)
+            }
+        }
+        Text("Tıbbi tanı değildir. Acil belirtilerde 112'yi ara.", color = MutedColor, fontSize = 11.sp)
+    }
+}
+
+/** Kan tahlili ve beslenme koçu web panelinde: şifresiz geçişle ilgili sekmeyi açar */
+@Composable
+private fun PanelShortcuts(main: MainViewModel) {
+    val ctx = LocalContext.current
+    fun open(tab: String) = main.openPanel(tab) { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(Triple("Kan tahlili ekle", Icons.Filled.Science, "saglik"), Triple("Beslenme ve diyetisyen", Icons.Filled.Restaurant, "beslenme")).forEach { (title, icon, tab) ->
+            Column(
+                Modifier.weight(1f).background(SurfaceColor, RoundedCornerShape(20.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable { open(tab) }.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(icon, null, tint = AccentColor)
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
 @Composable
 private fun BioAge(s: JSONObject) {
     val b = s.getJSONObject("bioAge")
@@ -329,6 +379,7 @@ private fun BioAge(s: JSONObject) {
                     else -> "Takviminle aynı ritimde"
                 }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("Takvim yaşı ${age.toInt()}", color = MutedColor)
+                Text(if (b.optString("method") == "phenoage") "Kan değerleriyle (PhenoAge)" else "Saat verisiyle tahmin", color = AccentColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

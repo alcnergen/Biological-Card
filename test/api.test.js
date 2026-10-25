@@ -288,6 +288,11 @@ test("Tek dokunuş: uygulama hesabı kendisi oluşturur, panele şifresiz geçer
   const cookie = first.headers.get("set-cookie").split(";")[0];
   const again = await fetch(base + path, { redirect: "manual" });
   assert.equal(again.headers.get("location"), "/giris?hata=baglanti", "bağlantı tek kullanımlık");
+  // Uygulamadaki kısayollar panelde ilgili sekmeyi açar; bilinmeyen hedef yok sayılır
+  const toHealth = new URL((await post("/api/device/web-login", { to: "saglik" }, reg.data.token)).data.url);
+  assert.equal((await fetch(base + toHealth.pathname + toHealth.search, { redirect: "manual" })).headers.get("location"), "/panel#saglik");
+  const toBad = new URL((await post("/api/device/web-login", { to: "//kotu.site" }, reg.data.token)).data.url);
+  assert.equal((await fetch(base + toBad.pathname + toBad.search, { redirect: "manual" })).headers.get("location"), "/panel");
 
   const dash = await fetch(`${base}/api/dashboard`, { headers: { Cookie: cookie } }).then((r) => r.json());
   assert.equal(dash.user.anonymous, true);

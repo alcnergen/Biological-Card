@@ -91,10 +91,10 @@ final class AppModel: ObservableObject {
     }
 
     /// Kartları şifre sormadan panelde aç
-    func openPanel() async {
+    func openPanel(to tab: String? = nil) async {
         guard let token = Session.token else { return }
         do {
-            let url = try await api.webLogin(token: token)
+            let url = try await api.webLogin(token: token, to: tab)
             await UIApplication.shared.open(url)
         } catch {
             self.error = error.localizedDescription
