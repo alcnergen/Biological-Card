@@ -1,0 +1,14 @@
+{
+  "name": "biyokart",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Akıllı saat verisini biyolojik yaş, kalp, uyku ve toparlanma kartlarına dönüştüren web uygulaması.",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "GEN_PACE=0.3 node server/server.js",
+    "test": "node --test test/*.test.js",
+    "sample": "node scripts/make-sample.js"
+  }
+}

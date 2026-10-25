@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Saat görünümü — Biyokart</title>
+  <meta name="theme-color" content="#000000">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { --accent: #ff8a3d; --c: #ff8a3d; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #000; color: #f4f2ef; font-family: "Plus Jakarta Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
+    .watch { height: 100%; display: grid; grid-template-rows: auto 1fr auto; place-items: center; padding: max(6px, env(safe-area-inset-top)) 6px max(8px, env(safe-area-inset-bottom)); }
+    .clock { font-size: clamp(11px, 6vmin, 18px); font-weight: 700; color: var(--c); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+    .face { position: relative; width: min(92vmin, 420px); aspect-ratio: 1; display: grid; place-items: center; cursor: pointer; touch-action: pan-x; }
+    .face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .ring-bg { fill: none; stroke: rgba(255,255,255,.1); }
+    .ring { fill: none; stroke: var(--c); stroke-linecap: round; transition: stroke-dashoffset 0.9s cubic-bezier(.22,1,.36,1), stroke 0.4s; }
+    .center { position: relative; text-align: center; display: grid; gap: 1vmin; animation: fade 0.35s ease; }
+    @keyframes fade { from { opacity: 0; transform: scale(0.96); } }
+    .label { font-size: clamp(10px, 6vmin, 20px); color: rgba(255,255,255,.6); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+    .value { font-size: clamp(34px, 26vmin, 120px); font-weight: 800; letter-spacing: -0.05em; line-height: 0.95; font-variant-numeric: tabular-nums; }
+    .value small { font-size: 0.32em; letter-spacing: 0; color: rgba(255,255,255,.6); font-weight: 700; margin-left: 0.15em; }
+    .meta { font-size: clamp(10px, 5.5vmin, 18px); color: var(--c); font-weight: 700; }
+    .dots { display: flex; gap: 1.6vmin; }
+    .dots i { width: max(5px, 2vmin); height: max(5px, 2vmin); border-radius: 50%; background: rgba(255,255,255,.25); transition: background-color .3s, transform .3s; }
+    .dots i.on { background: #fff; transform: scale(1.25); }
+    .back { position: fixed; top: 12px; left: 12px; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
+    .empty { font-size: clamp(11px, 6vmin, 18px); color: rgba(255,255,255,.7); text-align: center; padding: 0 12vmin; }
+    @media (max-width: 420px) { .back { display: none; } }
+    @media (prefers-reduced-motion: reduce) { .ring, .center { transition: none; animation: none; } }
+  </style>
+</head>
+<body>
+  <a class="back" href="/panel">← Panel</a>
+  <main class="watch">
+    <div class="clock" id="clock" aria-hidden="true">--:--</div>
+    <div class="face" id="face" role="button" tabindex="0" aria-label="Sonraki göstergeye geç" aria-live="polite">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="ring-bg" cx="100" cy="100" r="88" stroke-width="12"/>
+        <circle class="ring" id="ring" cx="100" cy="100" r="88" stroke-width="12" stroke-dasharray="552.9" stroke-dashoffset="552.9" transform="rotate(-90 100 100)"/>
+      </svg>
+      <div class="center" id="center"><div class="label">Yükleniyor</div></div>
+    </div>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+  </main>
+  <script src="/app/saat.js" defer></script>
+</body>
+</html>

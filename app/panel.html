@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Panel — Biyokart</title>
+  <meta name="theme-color" content="#0B0B10">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Biyokart">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/app/app.css">
+</head>
+<body class="panel-page">
+  <!-- Simgeler -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13" y="4" width="8" height="7" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="3" y="16" width="8" height="4" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13" y="13" width="8" height="7" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+      <symbol id="i-watch" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 2h6M9 22h6M9.5 12h1.5l1-2 1.5 4 1-2h1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m-5 5 5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-age" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+      <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M11 18.5h2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5m0 3.5v.01M10.3 3.8 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-arrows" viewBox="0 0 24 24"><path d="m9 6-6 6 6 6m6-12 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8m0-4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16m0 4v-4h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="/panel" aria-label="Biyokart panel"><img src="/img/logo.svg" alt="" width="30" height="30"><span>Biyokart</span></a>
+      <nav class="tabs" role="tablist" aria-label="Panel bölümleri">
+        <button class="tab" role="tab" id="tab-overview" aria-controls="view-overview" aria-selected="true" data-view="overview"><svg><use href="#i-home"/></svg>Genel bakış</button>
+        <button class="tab" role="tab" id="tab-cards" aria-controls="view-cards" aria-selected="false" data-view="cards" tabindex="-1"><svg><use href="#i-cards"/></svg>Kartlarım</button>
+        <button class="tab" role="tab" id="tab-devices" aria-controls="view-devices" aria-selected="false" data-view="devices" tabindex="-1"><svg><use href="#i-watch"/></svg>Cihazlar</button>
+      </nav>
+      <div class="user-menu">
+        <button class="avatar" id="avatar-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" aria-label="Hesap menüsü">··</button>
+        <div class="menu" id="user-menu" role="menu" hidden>
+          <div class="menu__head"><strong id="menu-name">…</strong><small id="menu-email"></small></div>
+          <a href="/saat" role="menuitem"><svg><use href="#i-watch"/></svg>Saat görünümü</a>
+          <button type="button" role="menuitem" id="install-btn" hidden><svg><use href="#i-phone"/></svg>Uygulamayı yükle</button>
+          <a href="/" role="menuitem"><svg><use href="#i-home"/></svg>Tanıtım sitesi</a>
+          <button type="button" role="menuitem" class="menu__danger" id="logout-btn"><svg><use href="#i-logout"/></svg>Çıkış yap</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main" id="main">
+    <!-- GENEL BAKIŞ -->
+    <section id="view-overview" role="tabpanel" aria-labelledby="tab-overview">
+      <div class="page-head">
+        <div>
+          <h1 id="greeting">Merhaba</h1>
+          <p>Saat verinden üretilen kartların ve son durumun.</p>
+        </div>
+        <button class="btn btn--primary btn--new" type="button" data-open-tool><svg><use href="#i-plus"/></svg>Yeni kart</button>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite">
+        <article class="stat" data-stat="bioAge">
+          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-age"/></svg></span>Biyolojik yaş</div>
+          <div class="stat__value">—</div>
+          <div class="stat__meta">Henüz hesaplanmadı</div>
+        </article>
+        <article class="stat" data-stat="rhr">
+          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-heart"/></svg></span>Dinlenik nabız</div>
+          <div class="stat__value">—</div>
+          <div class="stat__meta">Henüz veri yok</div>
+        </article>
+        <article class="stat" data-stat="cards">
+          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-cards"/></svg></span>Oluşturulan kart</div>
+          <div class="stat__value">—</div>
+          <div class="stat__meta">&nbsp;</div>
+        </article>
+        <article class="stat" data-stat="records">
+          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-db"/></svg></span>Analiz edilen kayıt</div>
+          <div class="stat__value">—</div>
+          <div class="stat__meta">&nbsp;</div>
+        </article>
+      </div>
+      <a class="watch-hint" href="/saat"><svg width="18" height="18"><use href="#i-watch"/></svg>Saat görünümü</a>
+
+      <div class="section-head">
+        <h2>Son kartlar</h2>
+        <button class="link-btn" type="button" data-goto="cards">Tümünü gör →</button>
+      </div>
+      <div class="grid" id="recent-grid"></div>
+    </section>
+
+    <!-- KARTLARIM -->
+    <section id="view-cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Kartlarım</h1>
+          <p id="cards-count">Tüm kartların, en yeniden eskiye.</p>
+        </div>
+        <button class="btn btn--primary btn--new" type="button" data-open-tool><svg><use href="#i-plus"/></svg>Yeni kart</button>
+      </div>
+      <div class="section-head" style="margin-top:28px">
+        <div class="filters" role="group" aria-label="Türe göre süz" id="filters">
+          <button class="chip" type="button" aria-pressed="true" data-filter="all">Tümü</button>
+          <button class="chip" type="button" aria-pressed="false" data-filter="age">Biyolojik yaş</button>
+          <button class="chip" type="button" aria-pressed="false" data-filter="heart">Kalp</button>
+          <button class="chip" type="button" aria-pressed="false" data-filter="sleep">Uyku</button>
+          <button class="chip" type="button" aria-pressed="false" data-filter="recovery">Toparlanma</button>
+        </div>
+      </div>
+      <div class="grid" id="all-grid"></div>
+    </section>
+
+    <!-- CİHAZLAR -->
+    <section id="view-devices" role="tabpanel" aria-labelledby="tab-devices" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Cihazlar ve veri</h1>
+          <p>Kartlarını üretirken kullandığın kaynaklar ve verini nasıl dışa aktaracağın.</p>
+        </div>
+      </div>
+      <div class="section-head"><h2>Bağlı kaynaklar</h2></div>
+      <div class="devices" id="devices"></div>
+      <div class="section-head"><h2>Verini nasıl alırsın?</h2></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
+        <div class="help-card">
+          <h3>Apple Watch</h3>
+          <ol>
+            <li>iPhone'da <strong>Sağlık</strong> uygulamasını aç.</li>
+            <li>Sağ üstteki profil fotoğrafına dokun.</li>
+            <li><strong>Tüm Sağlık Verilerini Dışa Aktar</strong>'ı seç.</li>
+            <li>Arşivdeki <code>export.xml</code> dosyasını yükle.</li>
+          </ol>
+        </div>
+        <div class="help-card">
+          <h3>Garmin, Galaxy Watch, Fitbit</h3>
+          <p>Uygulamanın dışa aktarma ekranından günlük özetleri <code>CSV</code> olarak indir. Tanınan sütunlar: <code>date</code>, <code>resting_hr</code>, <code>hrv</code>, <code>vo2max</code>, <code>sleep_hours</code>, <code>deep_sleep_min</code>, <code>rem_sleep_min</code>, <code>steps</code>.</p>
+        </div>
+        <div class="help-card">
+          <h3>Örnek dosya</h3>
+          <p>Formatı görmek için 120 günlük örnek Apple Sağlık dışa aktarımını indir ve araçta yükle.</p>
+          <a class="btn btn--ghost btn--sm" href="/samples/ornek-apple-health.xml" download><svg><use href="#i-download"/></svg>ornek-apple-health.xml</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Telefon alt sekme çubuğu -->
+  <nav class="tabbar" aria-label="Panel bölümleri">
+    <button type="button" data-view="overview" aria-selected="true"><svg><use href="#i-home"/></svg><span class="lbl">Genel</span></button>
+    <button type="button" data-view="cards" aria-selected="false"><svg><use href="#i-cards"/></svg><span class="lbl">Kartlar</span></button>
+    <button type="button" class="tabbar__new" data-open-tool aria-label="Yeni kart"><span><svg><use href="#i-plus"/></svg></span></button>
+    <button type="button" data-view="devices" aria-selected="false"><svg><use href="#i-watch"/></svg><span class="lbl">Cihazlar</span></button>
+  </nav>
+
+  <!-- ÜRETİM ARACI -->
+  <dialog id="tool" class="fullscreen-sm" aria-labelledby="tool-title">
+    <div class="sheet">
+      <div class="sheet__head">
+        <h2 id="tool-title">Yeni kart</h2>
+        <ol class="steps-ind" id="steps-ind">
+          <li data-step="input"><b>1</b><span>Veri</span></li>
+          <li data-step="options"><b>2</b><span>Seçenekler</span></li>
+          <li data-step="generating"><b>3</b><span>Üretim</span></li>
+          <li data-step="result"><b>4</b><span>Sonuç</span></li>
+        </ol>
+        <button class="icon-btn" type="button" data-close aria-label="Kapat"><svg><use href="#i-close"/></svg></button>
+      </div>
+
+      <div class="sheet__body">
+        <!-- 1. Girdi -->
+        <section data-pane="input">
+          <h3 class="step-title">Verini ekle</h3>
+          <p class="step-lead">Saatinin dışa aktarma dosyasını yükle, örnek veriyle dene ya da değerleri elle gir.</p>
+          <div class="source-tabs" role="radiogroup" aria-label="Veri kaynağı">
+            <button class="source-tab" type="button" role="radio" aria-checked="true" data-source="file"><svg><use href="#i-upload"/></svg><strong>Dosya yükle</strong><small>Apple export.xml, CSV, JSON</small></button>
+            <button class="source-tab" type="button" role="radio" aria-checked="false" data-source="sample"><svg><use href="#i-flask"/></svg><strong>Örnek veriyle dene</strong><small>120 günlük Apple Watch verisi</small></button>
+            <button class="source-tab" type="button" role="radio" aria-checked="false" data-source="manual"><svg><use href="#i-edit"/></svg><strong>Elle gir</strong><small>Saatindeki güncel değerler</small></button>
+          </div>
+
+          <div class="source-panel" data-source-panel="file">
+            <label class="dropzone" id="dropzone">
+              <input type="file" id="file-input" accept=".xml,.csv,.json,.txt,application/xml,text/xml,text/csv,application/json">
+              <span class="dropzone__icon"><svg><use href="#i-upload"/></svg></span>
+              <strong>Dosyayı buraya sürükle ya da seç</strong>
+              <small>export.xml (Apple Sağlık), CSV ya da JSON · en fazla 1 GB</small>
+            </label>
+            <div class="file-pill" id="file-pill" hidden>
+              <svg><use href="#i-file"/></svg>
+              <div><strong id="file-name"></strong><small id="file-size"></small></div>
+              <button class="icon-btn" type="button" id="file-clear" aria-label="Dosyayı kaldır"><svg><use href="#i-close"/></svg></button>
+            </div>
+          </div>
+
+          <div class="source-panel" data-source-panel="sample" hidden>
+            <div class="sample-box">
+              <span class="sample-box__icon"><svg><use href="#i-watch"/></svg></span>
+              <div>
+                <strong>ornek-apple-health.xml · 2,2 MB</strong>
+                <p>36 yaşında, düzenli koşan bir kullanıcının 120 günlük Apple Watch kaydı: nabız, HRV, VO₂ maks, adım ve uyku evreleri. Sunucuda gerçek dosya olarak işlenir.</p>
+                <a href="/samples/ornek-apple-health.xml" download>Dosyayı indir ve incele</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="source-panel" data-source-panel="manual" hidden>
+            <form class="manual-grid" id="manual-form" novalidate>
+              <div class="field"><label for="m-rhr">Dinlenik nabız</label><div class="unit-input"><input class="input" id="m-rhr" name="rhr" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="30" data-max="120" autocomplete="off" placeholder="58"><span>bpm</span></div></div>
+              <div class="field"><label for="m-hrv">HRV</label><div class="unit-input"><input class="input" id="m-hrv" name="hrv" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="5" data-max="250" autocomplete="off" placeholder="55"><span>ms</span></div></div>
+              <div class="field"><label for="m-vo2">VO₂ maks</label><div class="unit-input"><input class="input" id="m-vo2" name="vo2" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="10" data-max="90" autocomplete="off" placeholder="42,5"><span>ml/kg</span></div></div>
+              <div class="field"><label for="m-sleep">Uyku</label><div class="unit-input"><input class="input" id="m-sleep" name="sleepHours" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-min="0" data-max="16" autocomplete="off" placeholder="7,2"><span>saat</span></div></div>
+              <div class="field"><label for="m-steps">Günlük adım</label><div class="unit-input"><input class="input" id="m-steps" name="steps" type="text" inputmode="numeric" pattern="[0-9]+([.,][0-9]+)?" data-min="0" data-max="100000" autocomplete="off" placeholder="9500"><span>adım</span></div></div>
+            </form>
+            <p class="step-lead" style="font-size:14px;margin-top:12px">En az bir değer gir. Tek günlük değerlerle trend grafiği yerine yaş normlarıyla karşılaştırma gösterilir.</p>
+          </div>
+        </section>
+
+        <!-- 2. Seçenekler -->
+        <section data-pane="options" hidden>
+          <h3 class="step-title">Kartını seç</h3>
+          <p class="step-lead">Hangi hikâyeyi anlatmak istiyorsun?</p>
+          <div class="opt-group">
+            <span class="label" id="type-label">Kart türü</span>
+            <div class="type-grid" role="radiogroup" aria-labelledby="type-label" id="type-grid">
+              <button class="type-opt" type="button" role="radio" aria-checked="true" data-type="age" style="--c:#ff8a3d"><span class="type-opt__icon"><svg><use href="#i-age"/></svg></span><strong>Biyolojik yaş</strong><small>VO₂ maks, nabız, HRV ve uykudan tek sayı</small></button>
+              <button class="type-opt" type="button" role="radio" aria-checked="false" data-type="heart" style="--c:#ff5e57"><span class="type-opt__icon"><svg><use href="#i-heart"/></svg></span><strong>Kalp sağlığı</strong><small>Dinlenik nabız ve HRV trendi</small></button>
+              <button class="type-opt" type="button" role="radio" aria-checked="false" data-type="sleep" style="--c:#9c8cff"><span class="type-opt__icon"><svg><use href="#i-moon"/></svg></span><strong>Uyku</strong><small>Evreler, süre ve uyku skoru</small></button>
+              <button class="type-opt" type="button" role="radio" aria-checked="false" data-type="recovery" style="--c:#3ddc97"><span class="type-opt__icon"><svg><use href="#i-bolt"/></svg></span><strong>Toparlanma</strong><small>Bugün yüklenmeli mi, dinlenmeli mi?</small></button>
+            </div>
+          </div>
+          <div class="opt-group">
+            <span class="label" id="theme-label">Renk teması</span>
+            <div class="swatches" role="radiogroup" aria-labelledby="theme-label" id="swatches">
+              <button class="swatch" type="button" role="radio" aria-checked="true" data-theme="auto"><i style="--sw:conic-gradient(#ff8a3d 0 25%,#ff5e57 0 50%,#8c7cff 0 75%,#3ddc97 0)"></i>Otomatik</button>
+              <button class="swatch" type="button" role="radio" aria-checked="false" data-theme="amber"><i style="--sw:#ff8a3d"></i>Kehribar</button>
+              <button class="swatch" type="button" role="radio" aria-checked="false" data-theme="coral"><i style="--sw:#ff5e57"></i>Mercan</button>
+              <button class="swatch" type="button" role="radio" aria-checked="false" data-theme="violet"><i style="--sw:#8c7cff"></i>Gece moru</button>
+              <button class="swatch" type="button" role="radio" aria-checked="false" data-theme="mint"><i style="--sw:#3ddc97"></i>Nane</button>
+            </div>
+          </div>
+          <div class="opt-group">
+            <span class="label">Profil <small style="color:var(--faint);font-weight:500">· dosyada varsa oradan okunur</small></span>
+            <div class="profile-row">
+              <div class="field">
+                <label for="opt-age">Yaş</label>
+                <input class="input" id="opt-age" type="number" inputmode="numeric" min="18" max="95" placeholder="Dosyadan">
+              </div>
+              <div class="field">
+                <span class="label" id="sex-label">Cinsiyet</span>
+                <div class="segmented" role="radiogroup" aria-labelledby="sex-label" id="sex-seg">
+                  <button type="button" role="radio" aria-checked="true" data-sex="">Dosyadan</button>
+                  <button type="button" role="radio" aria-checked="false" data-sex="f">Kadın</button>
+                  <button type="button" role="radio" aria-checked="false" data-sex="m">Erkek</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Üretiliyor -->
+        <section data-pane="generating" hidden>
+          <div class="gen">
+            <div class="gen__visual" aria-hidden="true">
+              <svg viewBox="0 0 200 200">
+                <defs>
+                  <linearGradient id="genGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb23d"/><stop offset="1" stop-color="#ff5e57"/></linearGradient>
+                </defs>
+                <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="1"/>
+                <g class="gen__orbit"><circle cx="100" cy="8" r="3.5" fill="#ffb23d"/><circle cx="100" cy="192" r="2" fill="#ff5e57" opacity=".7"/></g>
+                <g class="gen__orbit gen__orbit--rev"><circle cx="18" cy="100" r="2.5" fill="#9c8cff"/><circle cx="182" cy="100" r="2" fill="#3ddc97"/></g>
+                <circle cx="100" cy="100" r="76" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="10"/>
+                <circle class="gen__progress" id="gen-ring" cx="100" cy="100" r="76" fill="none" stroke="url(#genGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="477.5" stroke-dashoffset="477.5" transform="rotate(-90 100 100)"/>
+                <path class="gen__pulse" d="M62 146h20l6-10 7 18 8-26 6 18h33" fill="none" stroke="url(#genGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".5"/>
+              </svg>
+              <div class="gen__center"><div class="gen__pct" id="gen-pct">0%</div><div class="gen__sub" id="gen-sub">Hazırlanıyor</div></div>
+            </div>
+            <div>
+              <h3 class="step-title" id="gen-title">Kartın üretiliyor</h3>
+              <p class="step-lead" id="gen-lead">Verin sunucuda işleniyor. Bu işlem genellikle 20–40 saniye sürer; pencereyi kapatma.</p>
+              <div class="upload-bar" id="upload-bar" hidden><span></span></div>
+              <ul class="gen__list" id="gen-list"></ul>
+              <div class="gen__meta"><span>Geçen süre <strong id="gen-elapsed">0 sn</strong></span><span>Tahmini kalan <strong id="gen-eta">—</strong></span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Sonuç -->
+        <section data-pane="result" hidden>
+          <div class="result">
+            <div>
+              <div class="compare" id="result-compare">
+                <div class="compare__pane compare__before"><pre id="result-raw"></pre></div>
+                <div class="compare__pane compare__after"><img id="result-img" alt=""></div>
+                <span class="compare__label compare__label--left">Önce: ham veri</span>
+                <span class="compare__label compare__label--right">Sonra: kart</span>
+                <div class="compare__handle" aria-hidden="true"><span class="compare__knob"><svg><use href="#i-arrows"/></svg></span></div>
+                <input class="compare__range" type="range" min="0" max="100" value="18" aria-label="Önce ve sonra: kaydırarak ham veri ile üretilen kartı karşılaştır">
+              </div>
+              <p class="compare-hint">Tutamacı sürükleyerek ham veriyle kartı karşılaştır</p>
+            </div>
+            <div class="result__info">
+              <div class="result__head">
+                <span class="tag" id="result-tag"></span>
+                <h3 id="result-title"></h3>
+                <p id="result-source"></p>
+              </div>
+              <dl class="kv" id="result-kv"></dl>
+              <ul class="insights" id="result-insights"></ul>
+              <p class="disclaimer">Biyokart tıbbi bir cihaz değildir. Değerler popülasyon normlarına dayalı tahminlerdir.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Hata -->
+        <section data-pane="error" hidden>
+          <div class="error-state">
+            <span class="error-state__icon"><svg><use href="#i-alert"/></svg></span>
+            <h3 class="step-title">Kart üretilemedi</h3>
+            <p id="error-msg"></p>
+          </div>
+        </section>
+      </div>
+
+      <div class="sheet__foot" id="tool-foot">
+        <button class="btn btn--ghost" type="button" id="btn-back">Geri</button>
+        <span class="spacer"></span>
+        <span class="saved-note" id="saved-note" hidden><svg><use href="#i-check"/></svg>Panele kaydedildi</span>
+        <button class="btn btn--ghost" type="button" id="btn-regen" hidden><svg><use href="#i-refresh"/></svg>Yeniden üret</button>
+        <button class="btn btn--primary" type="button" id="btn-next">Devam et</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- KART DETAYI -->
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="sheet detail">
+      <div class="sheet__head">
+        <h2 id="detail-title">Kart</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Kapat"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="sheet__body">
+        <div class="detail__grid">
+          <div class="detail__img"><img id="detail-img" alt="" width="600" height="750"></div>
+          <div class="result__info">
+            <div class="result__head">
+              <span class="tag" id="detail-tag"></span>
+              <h3 id="detail-heading"></h3>
+              <p id="detail-meta"></p>
+            </div>
+            <dl class="kv" id="detail-kv"></dl>
+            <div class="detail__actions">
+              <a class="btn btn--primary" id="detail-download" href="#" download><svg><use href="#i-download"/></svg>İndir</a>
+              <button class="btn btn--ghost" type="button" id="detail-share" hidden><svg><use href="#i-share"/></svg>Paylaş</button>
+              <button class="btn btn--danger" type="button" id="detail-delete"><svg><use href="#i-trash"/></svg>Sil</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast-wrap" id="toasts" aria-live="polite"></div>
+
+  <script src="/app/panel.js" defer></script>
+</body>
+</html>

@@ -12,6 +12,8 @@
   <meta property="og:image" content="img/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -34,10 +36,10 @@
         <a href="#fiyatlar">Fiyatlar</a>
         <a href="#yorumlar">Yorumlar</a>
         <a href="#sss">SSS</a>
-        <a class="btn btn--ghost nav__login-mobile" href="#">Giriş yap</a>
+        <a class="btn btn--ghost nav__login-mobile" href="/giris">Giriş yap</a>
       </nav>
       <div class="nav__actions">
-        <a class="btn btn--ghost btn--sm nav__login" href="#">Giriş yap</a>
+        <a class="btn btn--ghost btn--sm nav__login" href="/giris">Giriş yap</a>
         <button class="nav__toggle" type="button" aria-label="Menüyü aç" aria-expanded="false" aria-controls="nav-links">
           <span></span><span></span>
         </button>
@@ -54,7 +56,7 @@
         <h1 class="hero__title reveal">Bileğindeki veri,<br><em>bedeninin hikâyesini</em> anlatsın.</h1>
         <p class="hero__lead reveal">Biyokart, akıllı saatinin yıllardır topladığı nabız, HRV, uyku ve hareket verisini okur; biyolojik yaşını, kalp sağlığını ve toparlanmanı tek bakışta anlaşılan, paylaşılabilir kartlara dönüştürür.</p>
         <div class="hero__cta reveal">
-          <a class="btn btn--primary btn--lg" href="#fiyatlar">Ücretsiz kartını oluştur
+          <a class="btn btn--primary btn--lg" href="/giris">Ücretsiz kartını oluştur
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
           <a class="btn btn--ghost btn--lg" href="#nasil-calisir">Nasıl çalıştığını gör</a>
@@ -263,7 +265,7 @@
             <h3 class="plan__name">Başlangıç</h3>
             <p class="plan__desc">Verinin ne anlattığını merak edenler için.</p>
             <p class="plan__price"><span class="plan__amount">0 ₺</span><span class="plan__period">/ sonsuza dek</span></p>
-            <a class="btn btn--ghost btn--block" href="#">Ücretsiz başla</a>
+            <a class="btn btn--ghost btn--block" href="/giris">Ücretsiz başla</a>
             <ul class="plan__features">
               <li>Bir saat bağlantısı</li>
               <li>Aylık 1 biyolojik yaş kartı</li>
@@ -276,7 +278,7 @@
             <h3 class="plan__name">Pro</h3>
             <p class="plan__desc">Antrenmanını ve sağlığını veriyle yönetenler için.</p>
             <p class="plan__price"><span class="plan__amount" data-monthly="149 ₺" data-yearly="1.490 ₺">149 ₺</span><span class="plan__period" data-monthly="/ ay" data-yearly="/ yıl">/ ay</span></p>
-            <a class="btn btn--primary btn--block" href="#">14 gün ücretsiz dene</a>
+            <a class="btn btn--primary btn--block" href="/giris">14 gün ücretsiz dene</a>
             <ul class="plan__features">
               <li>Sınırsız bağlantı ve kart</li>
               <li>Tüm geçmiş verinin analizi</li>
@@ -289,7 +291,7 @@
             <h3 class="plan__name">Aile &amp; Koç</h3>
             <p class="plan__desc">Sevdiklerini ya da sporcularını takip edenler için.</p>
             <p class="plan__price"><span class="plan__amount" data-monthly="299 ₺" data-yearly="2.990 ₺">299 ₺</span><span class="plan__period" data-monthly="/ ay" data-yearly="/ yıl">/ ay</span></p>
-            <a class="btn btn--ghost btn--block" href="#">Ekibini kur</a>
+            <a class="btn btn--ghost btn--block" href="/giris">Ekibini kur</a>
             <ul class="plan__features">
               <li>Pro'daki her şey</li>
               <li>6 kişiye kadar profil</li>
@@ -367,7 +369,7 @@
           <h2>Saatin zaten her şeyi biliyor.<br><em>Sıra sende.</em></h2>
           <p>İlk kartını iki dakikada oluştur. Ücretsiz, kredi kartı gerekmez.</p>
           <div class="hero__cta">
-            <a class="btn btn--primary btn--lg" href="#fiyatlar">Ücretsiz kartını oluştur</a>
+            <a class="btn btn--primary btn--lg" href="/giris">Ücretsiz kartını oluştur</a>
             <a class="btn btn--ghost btn--lg" href="#ornekler">Örnekleri incele</a>
           </div>
         </div>
