@@ -226,3 +226,62 @@ test("Apple Sağlık export.zip hesaba aktarılır; başka kullanıcı göremez"
   assert.equal((await call("/api/health")).data.totalDays, 0);
   assert.equal((await call("/api/jobs?type=age", { method: "POST", json: { account: true } })).status, 400);
 });
+
+test("Telefon uygulaması: kodla eşleşme, izin bildirimi, senkron ve uygulamadan bağlantıyı kesme", async (t) => {
+  const { call, base } = await setup(t);
+  await call("/api/login", { method: "POST", json: { email: "a@b.co", password: "x" } });
+  const pair = (await call("/api/connections/pair", { method: "POST" })).data;
+  assert.match(pair.code, /^\d{6}$/);
+  assert.equal((await call(`/api/connections/pair/${pair.code}`)).data.status, "waiting");
+
+  const dev = (path, body, token, method = "POST") => fetch(base + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(async (r) => ({ status: r.status, data: await r.json() }));
+
+  assert.equal((await dev("/api/device/pair", { code: "000000", platform: "ios" })).status, 400);
+  const paired = await dev("/api/device/pair", { code: pair.code, platform: "ios", deviceName: "Ayşe'nin iPhone'u", appVersion: "1.0" });
+  assert.equal(paired.status, 201);
+  assert.equal(paired.data.user.email, "a@b.co");
+  // Kod tek kullanımlık
+  assert.equal((await dev("/api/device/pair", { code: pair.code, platform: "ios" })).status, 400);
+  assert.equal((await call(`/api/connections/pair/${pair.code}`)).data.status, "paired");
+
+  // İzin bildirimi (veri olmadan) ve günlük özet gönderimi
+  const token = paired.data.token;
+  assert.equal((await dev("/api/ingest", { permissions: ["rhr", "sleep", "uydurma"], device: { name: "iPhone 16" } }, token)).data.days, 0);
+  const days = [];
+  for (let i = 1; i <= 180; i++) {
+    days.push({ date: new Date(Date.UTC(2026, 9, 24) - i * 864e5).toISOString().slice(0, 10), resting_hr: 58, hrv: 55, steps: 9000, sleep_min: 430, deep_min: 70, rem_min: 95 });
+  }
+  const body = { source: "Apple Watch", profile: { birthDate: "1990-03-12", sex: "f" }, permissions: ["rhr", "hrv", "steps", "sleep"], days };
+  assert.equal((await dev("/api/ingest", body, token)).data.days, 180);
+  // Aynı günleri tekrar göndermek kayıt sayısını şişirmez
+  await dev("/api/ingest", body, token);
+  const h = (await call("/api/health")).data;
+  assert.equal(h.totalDays, 180);
+  assert.equal(h.records, 180);
+  assert.deepEqual(h.connections[0].permissions, ["rhr", "hrv", "steps", "sleep"]);
+  assert.equal(h.connections[0].deviceName, "iPhone 16");
+
+  const me = await dev("/api/device/me", null, token, "GET");
+  assert.equal(me.data.health.totalDays, 180);
+  assert.equal((await dev("/api/device/me", null, token, "DELETE")).status, 200);
+  assert.equal((await dev("/api/device/me", null, token, "GET")).status, 401);
+  assert.equal((await call("/api/health")).data.totalDays, 180, "uygulamadan kesince veri kalır");
+});
+
+test("Telefon uygulaması: e-posta ve şifreyle giriş", async (t) => {
+  const { call, base } = await setup(t);
+  await call("/api/login", { method: "POST", json: { email: "a@b.co", password: "dogru" } });
+  const login = (password) => fetch(`${base}/api/device/login`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "a@b.co", password, platform: "android", deviceName: "Pixel 9" }),
+  });
+  assert.equal((await login("yanlis")).status, 401);
+  const ok = await login("dogru");
+  assert.equal(ok.status, 201);
+  const data = await ok.json();
+  assert.equal(data.connection.kind, "android");
+  assert.equal((await call("/api/health")).data.connections[0].deviceName, "Pixel 9");
+});

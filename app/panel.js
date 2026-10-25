@@ -172,11 +172,13 @@
     // Bağlantılar ve içe aktarılan dosyalar
     const rows = h.connections.map((c) => {
       const src = h.sources.find((x) => x.key === `device:${c.id}`);
-      const status = c.lastSyncAt ? `<span class="status">Senkron ${esc(relTime(c.lastSyncAt))}</span>` : '<span class="status status--wait">İlk veri bekleniyor</span>';
+      const status = c.permissions && !c.permissions.length ? '<span class="status status--wait">İzin geri alındı</span>'
+        : c.lastSyncAt ? `<span class="status">Eşitlendi ${esc(relTime(c.lastSyncAt))}</span>` : '<span class="status status--wait">İlk eşitleme bekleniyor</span>';
       return `<div class="device">
         <span class="device__icon">${icon(c.kind === "ios" ? "watch" : "phone")}</span>
-        <div><strong>${esc(c.lastSource ? `${c.lastSource} · ${c.label}` : c.label)}</strong><br>
-          <small>${src ? `${nf(src.days)} gün · ${nf(c.records)} kayıt · ${esc(fmtDate(src.from))} – ${esc(fmtDate(src.to))}` : `Anahtar …${esc(c.tokenHint)} · ${esc(fmtDate(c.createdAt))} tarihinde oluşturuldu`}</small></div>
+        <div><strong>${esc([c.deviceName, c.lastSource && c.lastSource !== c.deviceName ? c.lastSource : null].filter(Boolean).join(" · ") || c.label)}</strong><br>
+          <small>${src ? `${nf(src.days)} gün · ${nf(c.records)} kayıt · ${esc(fmtDate(src.from))} – ${esc(fmtDate(src.to))}` : `${esc(c.label)} · ${esc(fmtDate(c.createdAt))} tarihinde bağlandı`}</small>
+          ${c.permissions ? `<div class="perm-chips">${c.permissions.length ? c.permissions.map((k) => `<span>${esc(PERMISSION_LABELS[k] || k)}</span>`).join("") : '<span class="perm-chips__off">Sağlık izni verilmemiş</span>'}</div>` : ""}</div>
         <div class="device__actions">${status}<button class="icon-btn" type="button" data-remove-connection="${esc(c.id)}" aria-label="Bağlantıyı kaldır">${icon("trash")}</button></div>
       </div>`;
     }).concat(h.sources.filter((x) => x.kind === "file").map((x) => `<div class="device">
@@ -288,10 +290,15 @@
   const connectBody = $("#connect-body");
   let connectPoll = null;
   const KIND_INFO = {
-    ios: { title: "iPhone ve Apple Watch", icon: "watch", sub: "Apple Sağlık verisi otomatik gönderilir" },
-    android: { title: "Android ve Wear OS", icon: "phone", sub: "Galaxy Watch, Pixel Watch, Garmin, Fitbit (Health Connect)" },
-    webhook: { title: "Diğer cihaz ya da uygulama", icon: "sync", sub: "JSON gönderebilen her araç" },
+    ios: { title: "iPhone ve Apple Watch", icon: "watch", sub: "Biyokart iOS uygulaması · Apple Sağlık" },
+    android: { title: "Android ve Wear OS", icon: "phone", sub: "Biyokart Android uygulaması · Health Connect" },
+    webhook: { title: "Geliştiriciler için", icon: "sync", sub: "Kendi aracından JSON gönder" },
   };
+  const PERMISSION_LABELS = {
+    rhr: "Dinlenik nabız", hrv: "HRV", vo2: "VO₂ maks", hr: "Nabız", steps: "Adım", energy: "Aktif enerji",
+    sleep: "Uyku", profile: "Yaş ve cinsiyet", history: "Geçmiş veri", background: "Arka planda eşitleme",
+  };
+  let pairTimer = null;
 
   const copyField = (label, value) => `<div class="copy-field"><code>${esc(value)}</code><button class="btn btn--ghost btn--sm" type="button" data-copy="${esc(value)}" aria-label="${esc(label)} kopyala">${icon("copy")}Kopyala</button></div>`;
   const JSON_EXAMPLE = `{
@@ -305,7 +312,9 @@
 
   function openConnect(kind) {
     stopConnectPoll();
+    clearInterval(pairTimer);
     $("#sync-wait").hidden = true;
+    $("#sync-wait").lastChild.textContent = "İlk veri bekleniyor…";
     $("#connect-done").hidden = true;
     if (!kind) {
       $("#connect-title").textContent = "Cihaz bağla";
@@ -313,7 +322,8 @@
         <p class="step-lead">Bağlantı kurulunca saatinin verisi her gün kendiliğinden hesabına gelir.</p>
         <div class="connect-kinds">${Object.entries(KIND_INFO).map(([k, v]) => `<button class="source-tab" type="button" data-connect-kind="${k}">${icon(v.icon)}<strong>${esc(v.title)}</strong><small>${esc(v.sub)}</small></button>`).join("")}</div>
         <div class="callout">Uygulama kurmak istemiyor musun? iPhone'da <b>Sağlık › profil › Tüm Sağlık Verilerini Dışa Aktar</b> ile oluşan <code>export.zip</code> dosyasını <b>Dosyadan içe aktar</b> ile yükleyebilirsin.</div>`;
-    } else createConnection(kind);
+    } else if (kind === "webhook") createConnection(kind);
+    else startPairing(kind);
     if (!connectDlg.open) connectDlg.showModal();
   }
 
@@ -399,11 +409,79 @@
     connectPoll = setTimeout(tick, 3000);
   }
 
-  connectDlg.addEventListener("close", () => { stopConnectPoll(); refreshHealth(); });
+  // Telefon uygulamasını 6 haneli kodla eşleştir
+  async function startPairing(kind) {
+    const info = KIND_INFO[kind];
+    $("#connect-title").textContent = info.title;
+    connectBody.innerHTML = '<div class="error-state"><span class="spinner" aria-hidden="true"></span><p>Eşleştirme kodu hazırlanıyor…</p></div>';
+    try {
+      const { code, expiresAt, server } = await api("/api/connections/pair", { method: "POST" });
+      const ios = kind === "ios";
+      connectBody.innerHTML = `<h3 class="step-title">${ios ? "iPhone'unu" : "Android telefonunu"} bağla</h3>
+        <p class="step-lead">${ios
+          ? "Biyokart uygulaması, izin verdiğin Apple Sağlık verilerini okur. Apple Watch'un ölçtüğü nabız, HRV, VO₂ maks ve uyku da Sağlık uygulaması üzerinden gelir."
+          : "Biyokart uygulaması, izin verdiğin Health Connect verilerini okur. Galaxy Watch, Pixel Watch, Garmin ve Fitbit verileri Health Connect'e eşitlenir."}
+          Dosya ya da JSON ile uğraşman gerekmez.</p>
+        <ol class="connect-steps">
+          <li><div>Telefonuna <b>Biyokart</b> uygulamasını kur ve aç.</div></li>
+          <li><div>Uygulamada <b>Kodla bağlan</b>'a dokun, sunucu adresini ve kodu gir:
+            ${copyField("Sunucu adresini", server)}
+            <div class="pair-code" aria-label="Eşleştirme kodu ${code.split("").join(" ")}">${code.slice(0, 3)}<span></span>${code.slice(3)}</div>
+            <small id="pair-expiry"></small></div></li>
+          <li><div>Uygulama hangi sağlık verilerini okuyabileceğini sorar. Seçtiğin veriler her gün kendiliğinden eşitlenir.
+            <small>${ios ? "İzinleri istediğin an iPhone Ayarlar › Sağlık › Veri Erişimi ve Aygıtlar › Biyokart'tan değiştirebilirsin." : "İzinleri istediğin an Ayarlar › Health Connect › Uygulama izinleri › Biyokart'tan değiştirebilirsin."}</small></div></li>
+        </ol>
+        <div class="callout">Kod yerine uygulamada <b>e-posta ve şifrenle</b> de giriş yapabilirsin.</div>`;
+      const exp = Date.parse(expiresAt);
+      const tickExpiry = () => {
+        const left = Math.max(0, Math.round((exp - Date.now()) / 1000));
+        const el = $("#pair-expiry");
+        if (el) el.textContent = left ? `Kod ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} içinde geçerli` : "Kodun süresi doldu.";
+      };
+      tickExpiry();
+      pairTimer = setInterval(tickExpiry, 1000);
+      $("#sync-wait").hidden = false;
+      $("#sync-wait").lastChild.textContent = "Telefon bekleniyor…";
+      $("#connect-done").hidden = false;
+      $("#connect-done").textContent = "Daha sonra bitireceğim";
+      waitForPair(code, kind);
+    } catch (err) {
+      connectBody.innerHTML = `<div class="error-state"><span class="error-state__icon">${icon("alert")}</span><p>${esc(err.message)}</p></div>`;
+    }
+  }
+
+  function waitForPair(code, kind) {
+    const tick = async () => {
+      try {
+        const { status, connection } = await api(`/api/connections/pair/${code}`);
+        if (status === "paired") {
+          clearInterval(pairTimer);
+          $("#sync-wait").lastChild.textContent = "İlk eşitleme bekleniyor…";
+          connectBody.insertAdjacentHTML("afterbegin", `<div class="callout callout--ok" style="margin:0 0 18px">${icon("check")} ${esc(connection.deviceName || "Telefonun")} bağlandı. Sağlık izinlerini verdiğinde veriler gelmeye başlar.</div>`);
+          connectBody.scrollTop = 0;
+          await refreshHealth();
+          waitForFirstSync(connection.id);
+          return;
+        }
+        if (status === "expired") {
+          clearInterval(pairTimer);
+          $("#sync-wait").hidden = true;
+          connectBody.insertAdjacentHTML("afterbegin", `<div class="callout" style="margin:0 0 18px">Kodun süresi doldu. <button class="link-btn" type="button" data-new-code="${kind}">Yeni kod al</button></div>`);
+          return;
+        }
+      } catch { /* tekrar dene */ }
+      if (connectDlg.open) connectPoll = setTimeout(tick, 2500);
+    };
+    connectPoll = setTimeout(tick, 2500);
+  }
+
+  connectDlg.addEventListener("close", () => { stopConnectPoll(); clearInterval(pairTimer); refreshHealth(); });
   $("#connect-done").addEventListener("click", () => connectDlg.close());
   connectBody.addEventListener("click", async (e) => {
     const k = e.target.closest("[data-connect-kind]");
-    if (k) createConnection(k.dataset.connectKind);
+    if (k) openConnect(k.dataset.connectKind);
+    const nc = e.target.closest("[data-new-code]");
+    if (nc) { stopConnectPoll(); startPairing(nc.dataset.newCode); }
     const c = e.target.closest("[data-copy]");
     if (c) {
       try { await navigator.clipboard.writeText(c.dataset.copy); }

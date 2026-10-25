@@ -2,3 +2,9 @@ node_modules/
 data/
 *.log
 .DS_Store
+# Mobil derleme çıktıları
+mobile/android/.gradle/
+mobile/android/**/build/
+mobile/android/local.properties
+mobile/ios/*.xcodeproj/
+mobile/ios/build/

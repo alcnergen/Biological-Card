@@ -202,7 +202,14 @@ function sourceFromName(name, format) {
 }
 
 const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, createdAt: u.createdAt });
-const publicConnection = (c) => ({ id: c.id, kind: c.kind, label: c.label, createdAt: c.createdAt, lastSyncAt: c.lastSyncAt || null, records: c.records || 0, lastSource: c.lastSource || null, tokenHint: c.tokenHint });
+const publicConnection = (c) => ({
+  id: c.id, kind: c.kind, label: c.label, createdAt: c.createdAt, lastSyncAt: c.lastSyncAt || null, records: c.records || 0,
+  lastSource: c.lastSource || null, tokenHint: c.tokenHint, deviceName: c.deviceName || null, appVersion: c.appVersion || null,
+  permissions: c.permissions || null, lastSeenAt: c.lastSeenAt || null,
+});
+const originOf = (req) => `${req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http")}://${req.headers.host}`;
+const cleanText = (v, max = 60) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").trim().slice(0, max) : "") || null;
+const PERMISSION_KEYS = ["rhr", "hrv", "vo2", "hr", "steps", "energy", "sleep", "profile", "history", "background"];
 
 function cardMeta(result) {
   const a = result.analysis;
@@ -259,23 +266,134 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     connections: (user.connections || []).map(publicConnection),
   });
 
-  // Telefon/saat uygulamalarının veri gönderdiği uç (oturum çerezi değil, kişisel anahtar)
-  async function deviceIngest(req, res, url) {
-    if (req.method !== "POST") return fail(res, 405, "Yalnızca POST kabul edilir.");
+  const pairCodes = new Map(); // kod → { userId, expires, connectionId }
+  const pairAttempts = new Map();
+
+  function rateLimited(map, key, max, windowMs) {
+    const now = Date.now();
+    const list = (map.get(key) || []).filter((t) => now - t < windowMs);
+    map.set(key, [...list, now]);
+    return list.length >= max;
+  }
+
+  function createConnection(user, kind, meta = {}) {
+    if ((user.connections || []).length >= 10) throw new UserError("En fazla 10 cihaz bağlayabilirsin. Panelden kullanmadığın bir bağlantıyı kaldır.");
+    const token = `bk_${crypto.randomBytes(24).toString("base64url")}`;
+    const connection = {
+      id: crypto.randomUUID(), kind, label: CONNECTION_KINDS[kind],
+      tokenHash: sha256(token), tokenHint: token.slice(-4), createdAt: new Date().toISOString(), records: 0,
+      deviceName: cleanText(meta.deviceName), appVersion: cleanText(meta.appVersion, 20),
+    };
+    (user.connections ||= []).push(connection);
+    store.save();
+    return { connection, token };
+  }
+
+  function bearer(req, url) {
     const auth = req.headers.authorization || "";
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : url.searchParams.get("anahtar") || "";
-    const found = token ? store.findConnection(sha256(token)) : null;
-    if (!found) return fail(res, 401, "Geçersiz ya da iptal edilmiş senkron anahtarı.");
+    return token ? store.findConnection(sha256(token)) : null;
+  }
+
+  function applyDeviceMeta(connection, body) {
+    if (!body || typeof body !== "object") return;
+    if (Array.isArray(body.permissions)) {
+      connection.permissions = body.permissions.filter((p) => PERMISSION_KEYS.includes(p));
+      connection.permissionsUpdatedAt = new Date().toISOString();
+    }
+    const d = body.device || {};
+    if (cleanText(d.name)) connection.deviceName = cleanText(d.name);
+    if (cleanText(d.appVersion, 20)) connection.appVersion = cleanText(d.appVersion, 20);
+    connection.lastSeenAt = new Date().toISOString();
+  }
+
+  // Telefon uygulamalarının (iOS HealthKit, Android Health Connect) ve webhook'ların kullandığı uçlar.
+  // Oturum çerezi yerine cihaza özel anahtar kullanılır; bu yüzden CSRF başlığı gerekmez.
+  async function deviceApi(req, res, url) {
+    const m = req.method;
+    const p = url.pathname;
+    const ip = req.socket.remoteAddress;
+
+    if (m === "POST" && p === "/api/device/login") {
+      if (rateLimited(loginAttempts, ip, 30, 10 * 60 * 1000)) return fail(res, 429, "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.");
+      const body = await readJson(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const kind = body.platform === "android" ? "android" : "ios";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) return fail(res, 400, "E-posta ve şifreni gir.");
+      let u = store.findUser(email);
+      if (u && !checkPassword(password, u)) return fail(res, 401, "E-posta ya da şifre hatalı.");
+      if (!u) u = store.createUser({ email, name: firstName(email), ...hashPassword(password) });
+      const { connection, token } = createConnection(u, kind, body);
+      return send(res, 201, { token, user: { name: u.name, email: u.email }, connection: publicConnection(connection) });
+    }
+
+    if (m === "POST" && p === "/api/device/pair") {
+      if (rateLimited(pairAttempts, ip, 10, 10 * 60 * 1000)) return fail(res, 429, "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.");
+      const body = await readJson(req);
+      const code = String(body.code || "").replace(/\D/g, "");
+      const entry = pairCodes.get(code);
+      if (!entry || entry.expires < Date.now() || entry.connectionId) return fail(res, 400, "Kod geçersiz ya da süresi dolmuş. Panelden yeni kod al.");
+      const u = store.getUser(entry.userId);
+      if (!u) return fail(res, 400, "Kod geçersiz.");
+      const { connection, token } = createConnection(u, body.platform === "android" ? "android" : "ios", body);
+      entry.connectionId = connection.id;
+      return send(res, 201, { token, user: { name: u.name, email: u.email }, connection: publicConnection(connection) });
+    }
+
+    // Bundan sonrası anahtar ister
+    const found = bearer(req, url);
+    if (!found) return fail(res, 401, "Geçersiz ya da iptal edilmiş cihaz anahtarı.");
     const { user, connection } = found;
-    const info = await receiveBody(req, MAX_UPLOAD, { drain: true });
-    const ds = info.collector.finalize(CONNECTION_KINDS[connection.kind] || "Cihaz");
-    if (!ds.days.length) return fail(res, 422, "Gönderilen veride tanınan bir sağlık kaydı yok.");
-    health.merge(user.id, { key: `device:${connection.id}`, label: ds.sourceName, kind: "device" }, ds);
-    connection.lastSyncAt = new Date().toISOString();
-    connection.records = (connection.records || 0) + ds.records;
-    connection.lastSource = ds.sourceName;
-    store.save();
-    return send(res, 200, { ok: true, days: ds.days.length, records: ds.records, from: ds.days[0].date, to: ds.days[ds.days.length - 1].date });
+
+    if (p === "/api/device/me") {
+      if (m === "GET") {
+        connection.lastSeenAt = new Date().toISOString();
+        store.save();
+        const h = health.summary(user.id);
+        return send(res, 200, {
+          user: { name: user.name, email: user.email }, connection: publicConnection(connection),
+          health: { totalDays: h.totalDays, from: h.from, to: h.to }, panel: `${originOf(req)}/panel`,
+        });
+      }
+      if (m === "DELETE") {
+        // Uygulamadan bağlantıyı kes: anahtar geçersizleşir, toplanan veri hesapta kalır
+        user.connections = user.connections.filter((c) => c.id !== connection.id);
+        store.save();
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    if (p === "/api/ingest" && m === "POST") {
+      const ctype = (req.headers["content-type"] || "").split(";")[0].trim();
+      let info;
+      if (ctype === "application/json") {
+        const body = await readJson(req, 50 * 1024 * 1024);
+        applyDeviceMeta(connection, body);
+        const hasDays = Array.isArray(body.days) ? body.days.length > 0 : Boolean(body.data);
+        if (!hasDays) {
+          // Yalnızca durum/izin bildirimi
+          store.save();
+          return send(res, 200, { ok: true, days: 0, records: 0 });
+        }
+        const ing = createIngestor();
+        ing.write(Buffer.from(JSON.stringify(body)));
+        info = { collector: ing.collector, ...ing.end() };
+      } else {
+        info = await receiveBody(req, MAX_UPLOAD, { drain: true });
+        connection.lastSeenAt = new Date().toISOString();
+      }
+      const ds = info.collector.finalize(connection.deviceName || CONNECTION_KINDS[connection.kind] || "Cihaz");
+      if (!ds.days.length) { store.save(); return fail(res, 422, "Gönderilen veride tanınan bir sağlık kaydı yok."); }
+      health.merge(user.id, { key: `device:${connection.id}`, label: ds.sourceName, kind: "device" }, ds);
+      connection.lastSyncAt = new Date().toISOString();
+      connection.records = health.summary(user.id).sources.find((x) => x.key === `device:${connection.id}`)?.records || ds.records;
+      connection.lastSource = ds.sourceName;
+      store.save();
+      return send(res, 200, { ok: true, days: ds.days.length, records: ds.records, from: ds.days[0].date, to: ds.days[ds.days.length - 1].date });
+    }
+
+    return fail(res, 404, "Bulunamadı.");
   }
 
   const userFrom = (req) => {
@@ -384,17 +502,23 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
       if (m === "POST" && !parts[1]) {
         const body = await readJson(req);
         if (!CONNECTION_KINDS[body.kind]) return fail(res, 400, "Geçersiz bağlantı türü.");
-        if ((user.connections || []).length >= 10) return fail(res, 400, "En fazla 10 bağlantı oluşturabilirsin.");
-        const token = `bk_${crypto.randomBytes(24).toString("base64url")}`;
-        const connection = {
-          id: crypto.randomUUID(), kind: body.kind, label: CONNECTION_KINDS[body.kind],
-          tokenHash: sha256(token), tokenHint: token.slice(-4), createdAt: new Date().toISOString(), records: 0,
-        };
-        (user.connections ||= []).push(connection);
-        store.save();
-        const proto = req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http");
-        const endpoint = `${proto}://${req.headers.host}/api/ingest`;
-        return send(res, 201, { connection: publicConnection(connection), token, endpoint });
+        const { connection, token } = createConnection(user, body.kind);
+        return send(res, 201, { connection: publicConnection(connection), token, endpoint: `${originOf(req)}/api/ingest` });
+      }
+      // Telefon uygulamasını eşleştirmek için 10 dakikalık 6 haneli kod
+      if (m === "POST" && parts[1] === "pair") {
+        for (const [c, e] of pairCodes) if (e.expires < Date.now() || e.userId === user.id) pairCodes.delete(c);
+        let code;
+        do { code = String(crypto.randomInt(0, 1e6)).padStart(6, "0"); } while (pairCodes.has(code));
+        const expires = Date.now() + 10 * 60 * 1000;
+        pairCodes.set(code, { userId: user.id, expires, connectionId: null });
+        return send(res, 201, { code, expiresAt: new Date(expires).toISOString(), server: originOf(req) });
+      }
+      if (m === "GET" && parts[1] === "pair" && parts[2]) {
+        const e = pairCodes.get(parts[2]);
+        if (!e || e.userId !== user.id) return fail(res, 404, "Kod bulunamadı.");
+        const c = e.connectionId ? (user.connections || []).find((x) => x.id === e.connectionId) : null;
+        return send(res, 200, { status: c ? "paired" : e.expires < Date.now() ? "expired" : "waiting", connection: c ? publicConnection(c) : null });
       }
       if (parts[1]) {
         const i = (user.connections || []).findIndex((c) => c.id === parts[1]);
@@ -518,7 +642,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     res.setHeader("X-Frame-Options", "DENY");
     const url = new URL(req.url, "http://localhost");
     try {
-      if (url.pathname === "/api/ingest") return await deviceIngest(req, res, url);
+      if (url.pathname === "/api/ingest" || url.pathname.startsWith("/api/device/")) return await deviceApi(req, res, url);
       if (url.pathname.startsWith("/api/")) {
         // Basit CSRF koruması: değişiklik yapan istekler özel başlık taşımalı
         if (req.method !== "GET" && req.headers["x-biyokart"] !== "1") return fail(res, 403, "İstek reddedildi.");

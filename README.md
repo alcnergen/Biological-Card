@@ -25,8 +25,9 @@ Demo hesabı: `demo@biyokart.app` / `biyokart123`. Herhangi bir e-posta ve şifr
 
 Her kullanıcının sağlık verisi hesabında kalıcı olarak tutulur (`data/health/`). Farklı kaynaklar tarih bazında birleşir. Aynı günün değeri için öncelik sırası: dosya < cihaz senkronu < manuel ölçüm. Analiz son 6 aya kadar olan veriyi kullanır.
 
-- **iPhone ve Apple Watch:** Panelde *Cihazlar › Bağla* kişisel bir senkron adresi ve anahtar üretir. iPhone'daki **Health Auto Export** uygulamasının REST API otomasyonu bu adrese JSON gönderir (`Authorization: Bearer bk_…`). Apple, Sağlık verisini web uygulamalarıyla doğrudan paylaşmadığı için bu köprü gerekiyor. Uygulama kurmadan, Sağlık uygulamasının oluşturduğu `export.zip` de doğrudan yüklenebilir.
-- **Android ve Wear OS (Galaxy Watch, Pixel Watch, Garmin, Fitbit):** Health Connect verisini HTTP ile gönderebilen bir otomasyon aynı uca JSON gönderir. Alternatif olarak dışa aktarılan CSV yüklenebilir.
+- **Telefon uygulamaları (önerilen):** `mobile/` klasöründeki iOS (HealthKit) ve Android (Health Connect) uygulamaları, kullanıcının izin verdiği verileri doğrudan telefondan okur ve arka planda eşitler. Apple Watch verisi iPhone'daki Sağlık uygulamasından; Galaxy Watch, Pixel Watch, Garmin ve Fitbit verisi Health Connect'ten gelir. Eşleşme, paneldeki 6 haneli kodla ya da uygulamada e-posta ve şifreyle yapılır. Ayrıntılar: [`mobile/README.md`](mobile/README.md).
+- **Dosyadan:** Apple Sağlık `export.zip`, CSV ya da JSON hesaba aktarılabilir.
+- **Geliştiriciler için:** Panelden oluşturulan webhook anahtarıyla `POST /api/ingest` uç noktasına JSON gönderilebilir; Health Auto Export biçimi de kabul edilir.
 - **Manuel ölçüm:** Tarihli dinlenik nabız, HRV, VO₂ maks, uyku ve adım girişi. Aynı güne yapılan girişler birleşir.
 
 Senkron ucu `POST /api/ingest` şunları kabul eder:
@@ -76,7 +77,10 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `GET /api/health`: birleşik veri özeti, kaynaklar, manuel ölçümler, bağlantılar
 - `POST /api/health/import?filename=`: dosyayı hesaba aktar · `POST /api/health/manual` · `DELETE /api/health/manual/:tarih` · `DELETE /api/health/sources/:anahtar`
 - `POST /api/connections` `{kind: ios|android|webhook}`: anahtarı yalnızca bir kez döner · `GET`/`DELETE /api/connections/:id` (`?veri=sil` verileri de siler)
-- `POST /api/ingest`: cihazlardan veri alır. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
+- `POST /api/connections/pair`: telefon uygulaması için 10 dakikalık 6 haneli kod · `GET /api/connections/pair/:kod`: eşleşme durumu
+- `POST /api/device/pair` `{code, platform, deviceName}` · `POST /api/device/login` `{email, password, platform, deviceName}`: uygulamaya cihaz anahtarı verir
+- `GET`/`DELETE /api/device/me` (Bearer): bağlantı durumu ve uygulamadan bağlantıyı kesme
+- `POST /api/ingest`: cihazlardan veri alır. Gövdedeki `permissions` alanı izin verilen veri türlerini bildirir; `days` boşsa yalnızca durum güncellenir. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
 - `POST /api/jobs?type=&theme=&age=&sex=&filename=&store=1`: gövde ham dosya (`application/octet-stream`, zip dahil) ya da `{account: true}` / `{sample: true}` / `{manual: {...}, store: true}`
 - `GET /api/jobs/:id` · `POST /api/jobs/:id/regenerate` · `POST /api/jobs/:id/save`
 - `GET /api/cards/:id/svg` (`?indir=1` dosya olarak indirir) · `DELETE /api/cards/:id`
@@ -93,6 +97,6 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 ## Bilinen sınırlar
 
 - Saat görünümü bir web sayfasıdır. Apple Watch ve Wear OS'ta yerel bir uygulama ya da komplikasyon olarak çalışması için ayrı bir yerel uygulama gerekir.
-- Biyokart bir web uygulaması olduğu için HealthKit'e ya da Health Connect'e doğrudan erişemez. Otomatik senkron, telefonda veriyi gönderen bir uygulama gerektirir (iPhone'da Health Auto Export). Doğrudan erişim için yerel bir iOS/Android uygulaması gerekir.
+- Web sitesi HealthKit'e ya da Health Connect'e doğrudan erişemez; otomatik eşitleme `mobile/` klasöründeki telefon uygulamalarıyla yapılır. Uygulamaların mağazalarda yayınlanması gerekir.
 - 4 GB'tan büyük (ZIP64) arşivler desteklenmez; bu durumda içindeki `export.xml` çıkarılıp yüklenmelidir.
 - Depo tek sunuculuk, dosya tabanlı bir yapıdır; çok sunuculu kurulum için gerçek bir veritabanına taşınmalıdır.

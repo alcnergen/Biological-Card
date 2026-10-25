@@ -49,7 +49,7 @@ class HealthStore {
     }
     const dates = Object.keys(src.days).sort();
     for (const old of dates.slice(0, Math.max(0, dates.length - MAX_DAYS))) delete src.days[old];
-    src.records += ds.records;
+    src.records = Object.values(src.days).reduce((a, d) => a + (d.n || 0), 0);
     src.updatedAt = new Date().toISOString();
     h.sources[key] = src;
     for (const [k, v] of Object.entries(ds.profile || {})) if (v != null) h.profile[k] = v;

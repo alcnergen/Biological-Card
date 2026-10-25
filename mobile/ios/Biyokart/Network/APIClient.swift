@@ -1,0 +1,129 @@
+import Foundation
+
+struct APIError: LocalizedError {
+    let message: String
+    let status: Int
+    var errorDescription: String? { message }
+    var isUnauthorized: Bool { status == 401 }
+}
+
+struct SessionUser: Codable, Equatable {
+    let name: String
+    let email: String
+}
+
+struct AuthResponse: Decodable {
+    let token: String
+    let user: SessionUser
+}
+
+struct DeviceStatus: Decodable {
+    struct Health: Decodable {
+        let totalDays: Int
+        let from: String?
+        let to: String?
+    }
+    let user: SessionUser
+    let health: Health
+    let panel: String
+}
+
+struct IngestResponse: Decodable {
+    let ok: Bool
+    let days: Int
+    let records: Int
+}
+
+/// Sunucuya gönderilen günlük özet. Boş alanlar JSON'a yazılmaz.
+struct DayPayload: Encodable {
+    let date: String
+    var resting_hr: Double?
+    var hrv: Double?
+    var vo2max: Double?
+    var hr: Double?
+    var steps: Double?
+    var active_energy: Double?
+    var sleep_min: Double?
+    var deep_min: Double?
+    var rem_min: Double?
+    var awake_min: Double?
+}
+
+struct SyncPayload: Encodable {
+    struct Device: Encodable {
+        let platform = "ios"
+        let name: String
+        let model: String
+        let appVersion: String
+    }
+    struct Profile: Encodable {
+        let birthDate: String?
+        let sex: String?
+    }
+    let source: String
+    let device: Device
+    let profile: Profile
+    let permissions: [String]
+    let days: [DayPayload]
+}
+
+/// Biyokart sunucusunun cihaz uçları: giriş, kodla eşleşme, durum ve veri gönderimi.
+struct APIClient {
+    let baseURL: URL
+
+    func login(email: String, password: String, device: SyncPayload.Device) async throws -> AuthResponse {
+        try await send("/api/device/login", method: "POST", body: [
+            "email": email, "password": password, "platform": "ios",
+            "deviceName": device.name, "appVersion": device.appVersion,
+        ])
+    }
+
+    func pair(code: String, device: SyncPayload.Device) async throws -> AuthResponse {
+        try await send("/api/device/pair", method: "POST", body: [
+            "code": code, "platform": "ios", "deviceName": device.name, "appVersion": device.appVersion,
+        ])
+    }
+
+    func status(token: String) async throws -> DeviceStatus {
+        try await send("/api/device/me", method: "GET", body: nil, token: token)
+    }
+
+    func disconnect(token: String) async throws {
+        let _: [String: Bool] = try await send("/api/device/me", method: "DELETE", body: nil, token: token)
+    }
+
+    func upload(_ payload: SyncPayload, token: String) async throws -> IngestResponse {
+        try await send("/api/ingest", method: "POST", encodable: payload, token: token)
+    }
+
+    // MARK: -
+
+    private func send<T: Decodable>(_ path: String, method: String, body: [String: String]? = nil, token: String? = nil) async throws -> T {
+        try await send(path, method: method, encodable: body, token: token)
+    }
+
+    private func send<T: Decodable, B: Encodable>(_ path: String, method: String, encodable: B?, token: String?) async throws -> T {
+        guard let url = URL(string: path, relativeTo: baseURL) else { throw APIError(message: "Sunucu adresi geçersiz.", status: 0) }
+        var request = URLRequest(url: url, timeoutInterval: 60)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let encodable {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(encodable)
+        }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw APIError(message: "Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.", status: 0)
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? "Beklenmeyen bir hata oluştu (\(status))."
+            throw APIError(message: message, status: status)
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+}

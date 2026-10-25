@@ -1,0 +1,169 @@
+package app.biyokart.android
+
+import android.content.Context
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import org.json.JSONObject
+import java.time.Duration
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneId
+import kotlin.reflect.KClass
+
+/**
+ * Health Connect'ten yalnızca kullanıcının izin verdiği verileri okur ve günlük özetlere indirger.
+ * Galaxy Watch, Pixel Watch, Garmin ve Fitbit gibi saatler verilerini Health Connect'e yazar.
+ */
+class HealthReader(private val context: Context) {
+
+    val client: HealthConnectClient by lazy { HealthConnectClient.getOrCreate(context) }
+
+    companion object {
+        const val PROVIDER = "com.google.android.apps.healthdata"
+
+        /** Sunucudaki izin anahtarı → Health Connect okuma izni */
+        val DATA_PERMISSIONS: Map<String, String> = linkedMapOf(
+            "rhr" to HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+            "hr" to HealthPermission.getReadPermission(HeartRateRecord::class),
+            "hrv" to HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+            "vo2" to HealthPermission.getReadPermission(Vo2MaxRecord::class),
+            "steps" to HealthPermission.getReadPermission(StepsRecord::class),
+            "energy" to HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+            "sleep" to HealthPermission.getReadPermission(SleepSessionRecord::class),
+        )
+
+        /** 30 günden eski veri ve uygulama kapalıyken okuma. Eski Health Connect sürümlerinde bulunmayabilir. */
+        val EXTRA_PERMISSIONS: Map<String, String> = linkedMapOf(
+            "history" to HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY,
+            "background" to HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND,
+        )
+
+        val ALL_PERMISSIONS: Set<String> = (DATA_PERMISSIONS.values + EXTRA_PERMISSIONS.values).toSet()
+
+        fun sdkStatus(context: Context): Int = HealthConnectClient.getSdkStatus(context, PROVIDER)
+
+        private val SOURCE_NAMES = mapOf(
+            "com.sec.android.app.shealth" to "Galaxy Watch",
+            "com.google.android.apps.fitness" to "Pixel Watch",
+            "com.fitbit.FitbitMobile" to "Fitbit",
+            "com.garmin.android.apps.connectmobile" to "Garmin",
+            "com.ouraring.oura" to "Oura",
+            "com.withings.wiscale2" to "Withings",
+            "com.huawei.health" to "Huawei Health",
+            "com.xiaomi.wearable" to "Xiaomi",
+            "com.polar.polarflow" to "Polar",
+        )
+    }
+
+    suspend fun grantedPermissions(): Set<String> = client.permissionController.getGrantedPermissions()
+
+    /** İzin verilen veri türlerinin sunucu anahtarları */
+    suspend fun grantedKeys(): List<String> {
+        val granted = grantedPermissions()
+        return (DATA_PERMISSIONS + EXTRA_PERMISSIONS).filterValues { it in granted }.keys.toList()
+    }
+
+    data class Snapshot(val days: List<JSONObject>, val source: String, val granted: List<String>)
+
+    /** [start, end] aralığındaki günlük özetler */
+    suspend fun readDays(start: LocalDate, end: LocalDate): Snapshot {
+        val granted = grantedPermissions()
+        fun has(key: String) = DATA_PERMISSIONS[key] in granted
+        val zone = ZoneId.systemDefault()
+        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
+        val days = sortedMapOf<String, JSONObject>()
+        fun day(date: LocalDate): JSONObject = days.getOrPut(date.toString()) { JSONObject().put("date", date.toString()) }
+        val origins = mutableMapOf<String, Int>()
+        fun countOrigin(pkg: String) { origins[pkg] = (origins[pkg] ?: 0) + 1 }
+
+        // Toplam ve ortalamalar: Health Connect birden çok uygulamanın kayıtlarını tekilleştirir
+        val metrics = buildSet {
+            if (has("steps")) add(StepsRecord.COUNT_TOTAL)
+            if (has("rhr")) add(RestingHeartRateRecord.BPM_AVG)
+            if (has("hr")) add(HeartRateRecord.BPM_AVG)
+            if (has("energy")) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
+        }
+        if (metrics.isNotEmpty()) {
+            val groups = client.aggregateGroupByPeriod(
+                AggregateGroupByPeriodRequest(metrics = metrics, timeRangeFilter = range, timeRangeSlicer = Period.ofDays(1))
+            )
+            for (g in groups) {
+                val date = g.startTime.toLocalDate()
+                val r = g.result
+                if (has("steps")) r[StepsRecord.COUNT_TOTAL]?.let { day(date).put("steps", it) }
+                if (has("rhr")) r[RestingHeartRateRecord.BPM_AVG]?.let { day(date).put("resting_hr", it) }
+                if (has("hr")) r[HeartRateRecord.BPM_AVG]?.let { day(date).put("hr", it) }
+                if (has("energy")) r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { day(date).put("active_energy", it.inKilocalories) }
+                r.dataOrigins.forEach { countOrigin(it.packageName) }
+            }
+        }
+
+        if (has("hrv")) {
+            readAll(HeartRateVariabilityRmssdRecord::class, range)
+                .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
+                .forEach { (date, list) -> day(date).put("hrv", list.map { it.heartRateVariabilityMillis }.average()) }
+        }
+
+        if (has("vo2")) {
+            readAll(Vo2MaxRecord::class, range)
+                .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
+                .forEach { (date, list) -> day(date).put("vo2max", list.map { it.vo2MillilitersPerMinuteKilogram }.average()) }
+        }
+
+        if (has("sleep")) {
+            data class Night(var deep: Double = 0.0, var rem: Double = 0.0, var core: Double = 0.0, var awake: Double = 0.0, var unstaged: Double = 0.0)
+            val nights = mutableMapOf<LocalDate, Night>()
+            for (s in readAll(SleepSessionRecord::class, range)) {
+                countOrigin(s.metadata.dataOrigin.packageName)
+                val date = s.endTime.atZone(s.endZoneOffset ?: zone).toLocalDate()
+                val n = nights.getOrPut(date) { Night() }
+                if (s.stages.isEmpty()) {
+                    n.unstaged += Duration.between(s.startTime, s.endTime).toMinutes().toDouble()
+                    continue
+                }
+                for (st in s.stages) {
+                    val minutes = Duration.between(st.startTime, st.endTime).toMinutes().toDouble()
+                    when (st.stage) {
+                        SleepSessionRecord.STAGE_TYPE_DEEP -> n.deep += minutes
+                        SleepSessionRecord.STAGE_TYPE_REM -> n.rem += minutes
+                        SleepSessionRecord.STAGE_TYPE_LIGHT, SleepSessionRecord.STAGE_TYPE_SLEEPING, SleepSessionRecord.STAGE_TYPE_UNKNOWN -> n.core += minutes
+                        SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> n.awake += minutes
+                    }
+                }
+            }
+            for ((date, n) in nights) {
+                val staged = n.deep + n.rem + n.core
+                val total = staged + n.unstaged
+                if (total <= 0) continue
+                day(date).put("sleep_min", total).put("deep_min", n.deep).put("rem_min", n.rem).put("awake_min", n.awake)
+            }
+        }
+
+        val main = origins.maxByOrNull { it.value }?.key
+        val source = main?.let { SOURCE_NAMES[it] } ?: "Android"
+        val keys = (DATA_PERMISSIONS + EXTRA_PERMISSIONS).filterValues { it in granted }.keys.toList()
+        return Snapshot(days.values.toList(), source, keys)
+    }
+
+    private suspend fun <T : Record> readAll(type: KClass<T>, range: TimeRangeFilter): List<T> {
+        val out = mutableListOf<T>()
+        var token: String? = null
+        do {
+            val response = client.readRecords(ReadRecordsRequest(recordType = type, timeRangeFilter = range, pageToken = token))
+            out += response.records
+            token = response.pageToken
+        } while (token != null)
+        return out
+    }
+}

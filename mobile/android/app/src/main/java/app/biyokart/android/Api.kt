@@ -1,0 +1,62 @@
+package app.biyokart.android
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+class ApiException(message: String, val status: Int) : Exception(message) {
+    val isUnauthorized get() = status == 401
+}
+
+/** Biyokart sunucusunun cihaz uçları. Harici kütüphane kullanmaz. */
+class Api(private val baseUrl: String) {
+
+    suspend fun login(email: String, password: String, deviceName: String, appVersion: String): JSONObject =
+        call("POST", "/api/device/login", JSONObject()
+            .put("email", email).put("password", password)
+            .put("platform", "android").put("deviceName", deviceName).put("appVersion", appVersion))
+
+    suspend fun pair(code: String, deviceName: String, appVersion: String): JSONObject =
+        call("POST", "/api/device/pair", JSONObject()
+            .put("code", code).put("platform", "android").put("deviceName", deviceName).put("appVersion", appVersion))
+
+    suspend fun status(token: String): JSONObject = call("GET", "/api/device/me", null, token)
+
+    suspend fun disconnect(token: String): JSONObject = call("DELETE", "/api/device/me", null, token)
+
+    suspend fun ingest(token: String, payload: JSONObject): JSONObject = call("POST", "/api/ingest", payload, token)
+
+    private suspend fun call(method: String, path: String, body: JSONObject?, token: String? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            val conn = try {
+                URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+            } catch (e: Exception) {
+                throw ApiException("Sunucu adresi geçersiz.", 0)
+            }
+            try {
+                conn.requestMethod = method
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 60_000
+                conn.setRequestProperty("Accept", "application/json")
+                token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                val status = conn.responseCode
+                val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val json = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+                if (status !in 200..299) throw ApiException(json.optString("error").ifEmpty { "Beklenmeyen bir hata oluştu ($status)." }, status)
+                json
+            } catch (e: IOException) {
+                throw ApiException("Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.", 0)
+            } finally {
+                conn.disconnect()
+            }
+        }
+}

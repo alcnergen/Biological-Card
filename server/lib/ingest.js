@@ -89,6 +89,13 @@ class Collector {
     return d;
   }
 
+  // Kayıt sayısı gün bazında tutulur; aynı gün tekrar gönderilirse çift sayılmaz
+  count(date) {
+    this.records += 1;
+    const d = this.day(date);
+    d.n = (d.n || 0) + 1;
+  }
+
   countSource(name) {
     if (!name) return;
     this.sources.set(name, (this.sources.get(name) || 0) + 1);
@@ -143,7 +150,7 @@ class Collector {
       this.addSleep(date, "awake", awake);
       used = true;
     }
-    if (used) this.records += 1;
+    if (used) this.count(date);
   }
 
   finalize(sourceFallback) {
@@ -162,6 +169,7 @@ class Collector {
         date,
         hr: avg("hr"),
         hrMin: d.hrMin,
+        n: d.n || 0,
         rhr: avg("rhr"),
         hrv: avg("hrv"),
         vo2: avg("vo2"),
@@ -191,23 +199,24 @@ function handleAppleTag(col, tag, attrText) {
   const metric = APPLE_TYPES[a.type];
   if (!metric) return;
   const source = a.sourceName || "Apple Sağlık";
+  let date;
   if (metric === "sleep") {
     const stage = SLEEP_STAGES[a.value];
     if (!stage) return;
     const start = parseAppleDate(a.startDate);
     const end = parseAppleDate(a.endDate);
     const minutes = (end - start) / 60000;
-    const date = toDateKey(a.endDate);
+    date = toDateKey(a.endDate);
     if (!date || !(minutes > 0) || minutes > 24 * 60) return;
     col.addSleep(date, stage, minutes, source);
   } else {
     const value = toNumber(a.value);
-    const date = toDateKey(a.startDate);
+    date = toDateKey(a.startDate);
     if (value == null || !date) return;
     if (metric === "steps" || metric === "energy") col.addSum(metric, date, value, source);
-    else col.addAvg(metric, date, metric === "vo2" ? value : value);
+    else col.addAvg(metric, date, value);
   }
-  col.records += 1;
+  col.count(date);
   col.countSource(source);
 }
 
@@ -354,8 +363,9 @@ function parseHealthAutoExport(col, metrics) {
     const kj = /kj/i.test(metric.units || "");
     for (const p of metric.data) {
       const source = typeof p.source === "string" && p.source ? p.source.split("|")[0].trim() : "iPhone";
+      let date;
       if (key === "sleep") {
-        const date = toDateKey(p.sleepEnd || p.inBedEnd || p.date);
+        date = toDateKey(p.sleepEnd || p.inBedEnd || p.date);
         const deep = toNumber(p.deep) || 0;
         const rem = toNumber(p.rem) || 0;
         let core = toNumber(p.core) || 0;
@@ -368,7 +378,7 @@ function parseHealthAutoExport(col, metrics) {
         col.addSleep(date, "core", core * 60, source);
         col.addSleep(date, "awake", (toNumber(p.awake) || 0) * 60, source);
       } else {
-        const date = toDateKey(p.date);
+        date = toDateKey(p.date);
         if (!date) continue;
         if (key === "hr") {
           const avg = toNumber(p.Avg ?? p.avg ?? p.qty);
@@ -384,7 +394,7 @@ function parseHealthAutoExport(col, metrics) {
           else col.addAvg(key, date, v);
         }
       }
-      col.records += 1;
+      col.count(date);
       col.countSource(source);
     }
   }
