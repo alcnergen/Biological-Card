@@ -12,14 +12,21 @@ Web uygulamaları HealthKit'e (iPhone) ve Health Connect'e (Android) erişemez. 
 
 ## Nasıl çalışır
 
-1. **Eşleşme:** Kullanıcı panelde *Cihazlar › Bağla*'ya basar ve 6 haneli kod alır. Kod 10 dakika geçerlidir ve tek kullanımlıktır. Uygulamada kodu girer ya da e-posta ve şifresiyle giriş yapar. Sunucu cihaza özel bir anahtar verir (`/api/device/pair`, `/api/device/login`). Anahtar iOS'ta Keychain'de, Android'de uygulamaya özel depolamada tutulur.
-2. **İzin:** Uygulama izin ekranını açar ve kullanıcı her veri türünü ayrı ayrı açar ya da kapatır. Yalnızca okuma izni istenir; hiçbir şey yazılmaz.
-3. **Eşitleme:** İzin verilen veriler günlük özetlere indirgenir ve `POST /api/ingest` ile gönderilir. Ham ölçümler gönderilmez. Sonraki eşitlemelerde son 3 gün yeniden gönderilir, böylece gün içinde gelen yeni ölçümler de güncellenir. Sunucu aynı günleri üzerine yazar; çift sayım olmaz.
-4. **İzin değişirse:**
+Kullanıcının verdiği tek karar, işletim sisteminin **"Sağlık verilerini Biyokart ile paylaş"** onayıdır. Apple ve Google bu onayı zorunlu tutar ve atlanamaz. Bunun dışında kod, sunucu adresi ya da şifre sorulmaz.
+
+1. **Bağlanma (iki yoldan biri):**
+   - **Telefondan başlarsa:** Uygulamayı açar ve **Verilerimi Biyokart ile paylaş**'a dokunur. Hesap arka planda kendiliğinden oluşur (`/api/device/register`).
+   - **Panelden başlarsa:** *Cihazlar › Bağla*'daki QR kodu telefon kamerasıyla okutur (telefondaysa **Telefonumda aç**'a dokunur). Bağlantı uygulamayı açar ve uygulama o hesaba kendiliğinden eşleşir (`/api/device/pair` + `token`). Bağlantı 10 dakika geçerli ve tek kullanımlıktır.
+   - **Yedek:** "Zaten hesabım var" altında 6 haneli kod ya da e-posta ve şifreyle bağlanma (`/api/device/pair` + `code`, `/api/device/login`).
+   - Sunucu cihaza özel bir anahtar verir. Anahtar iOS'ta Keychain'de, Android'de uygulamaya özel depolamada tutulur.
+2. **İzin:** Sistemin izin ekranı açılır; kullanıcı her veri türünü ayrı ayrı açar ya da kapatır. Yalnızca okuma izni istenir; hiçbir şey yazılmaz.
+3. **Kartları görmek:** Uygulamadaki "Kartlarını panelde gör" 5 dakikalık, tek kullanımlık bir giriş bağlantısıyla paneli şifresiz açar (`/api/device/web-login`). Kendiliğinden oluşan hesaba panelden isteğe bağlı olarak e-posta ve şifre eklenebilir.
+4. **Eşitleme:** İzin verilen veriler günlük özetlere indirgenir ve `POST /api/ingest` ile gönderilir. Ham ölçümler gönderilmez. Sonraki eşitlemelerde son 3 gün yeniden gönderilir, böylece gün içinde gelen yeni ölçümler de güncellenir. Sunucu aynı günleri üzerine yazar; çift sayım olmaz.
+5. **İzin değişirse:**
    - İzni kaldırılan veri artık okunmaz ve gönderilmez.
    - Android tüm izinler kaldırılınca sunucuya bildirir; panelde "İzin geri alındı" görünür.
    - iOS gizlilik gereği hangi izinlerin verildiğini uygulamaya söylemez. Bu yüzden iOS uygulaması "veri gelen" türleri bildirir.
-5. **Bağlantıyı kesme:**
+6. **Bağlantıyı kesme:**
    - Uygulamada "Bağlantıyı kes" anahtarı iptal eder; gönderilmiş veriler hesapta kalır.
    - Panelden bağlantı kaldırılırsa uygulama bunu ilk istekte fark eder ve oturumu kapatır.
 
@@ -49,10 +56,17 @@ cd mobile/android
 - Debug sürümü yerel denemeler için `http://` adreslere izin verir; release sürümü yalnızca `https://` kullanır.
 - Health Connect, Android 14 ve sonrasında sistemle gelir. Daha eski sürümlerde uygulama kullanıcıyı Play Store'daki Health Connect'e yönlendirir.
 
+## QR bağlantısının doğrudan uygulamayı açması
+
+QR kod `https://ALAN/bagla?t=…` adresini taşır. Uygulama yüklüyse bu adres doğrudan uygulamada açılır; yüklü değilse `/bagla` sayfası uygulamayı `biyokart://` şemasıyla açmayı dener.
+
+- **iOS (Universal Links):** Sunucuda `APPLE_TEAM_ID` ortam değişkenini tanımla; `/.well-known/apple-app-site-association` yayınlanır. `project.yml` içindeki `applinks:biyokart.app` değerini kendi alan adınla değiştir.
+- **Android (App Links):** Sunucuda `ANDROID_CERT_SHA256` (imza sertifikasının SHA-256 parmak izi) tanımla; `/.well-known/assetlinks.json` yayınlanır. `AndroidManifest.xml` içindeki `biyokart.app` değerini kendi alan adınla değiştir.
+
 ## Yerelde deneme
 
 1. Bilgisayarda sunucuyu çalıştır: `npm start` (aynı Wi-Fi ağında olun).
-2. Panelde *Cihazlar › Bağla* ile kodu al. Uygulamada "Sunucu adresi" alanına `http://BILGISAYAR-IP:3000` yaz ve kodu gir.
+2. Paneli `http://BILGISAYAR-IP:3000` adresinden aç, *Cihazlar › Bağla*'daki QR kodu telefonla okut. Ya da uygulamada "Zaten hesabım var" altında sunucu adresini ve kodu gir.
    - iOS'ta `http://` için App Transport Security istisnası gerekir. En kolayı sunucuyu HTTPS arkasında çalıştırmaktır (ör. bir tünel servisi).
 
 ## Mağazaya göndermeden önce

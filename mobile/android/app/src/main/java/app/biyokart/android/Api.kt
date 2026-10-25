@@ -23,6 +23,18 @@ class Api(private val baseUrl: String) {
         call("POST", "/api/device/pair", JSONObject()
             .put("code", code).put("platform", "android").put("deviceName", deviceName).put("appVersion", appVersion))
 
+    /** Hiçbir şey sormadan hesap oluşturur; kullanıcı yalnızca paylaşım onayını verir */
+    suspend fun register(deviceName: String, appVersion: String): JSONObject =
+        call("POST", "/api/device/register", JSONObject().put("platform", "android").put("deviceName", deviceName).put("appVersion", appVersion))
+
+    /** Paneldeki QR kodun içindeki tek kullanımlık anahtarla eşleş */
+    suspend fun pairWithLink(linkToken: String, deviceName: String, appVersion: String): JSONObject =
+        call("POST", "/api/device/pair", JSONObject()
+            .put("token", linkToken).put("platform", "android").put("deviceName", deviceName).put("appVersion", appVersion))
+
+    /** Panele şifresiz geçiş için 5 dakikalık giriş bağlantısı */
+    suspend fun webLogin(token: String): String = call("POST", "/api/device/web-login", JSONObject(), token).getString("url")
+
     suspend fun status(token: String): JSONObject = call("GET", "/api/device/me", null, token)
 
     suspend fun disconnect(token: String): JSONObject = call("DELETE", "/api/device/me", null, token)

@@ -37,7 +37,10 @@ const MIME = {
 };
 const STATIC_DIRS = ["css", "js", "img", "app", "samples"];
 const STATIC_FILES = ["index.html", "manifest.webmanifest", "sw.js", "robots.txt"];
-const PAGES = { "/giris": "app/giris.html", "/panel": "app/panel.html", "/saat": "app/saat.html" };
+const PAGES = { "/giris": "app/giris.html", "/panel": "app/panel.html", "/saat": "app/saat.html", "/bagla": "app/bagla.html" };
+// Uygulama bağlantılarının (Universal Links / App Links) doğrulanması için
+const APPLE_APP_ID = process.env.APPLE_TEAM_ID ? `${process.env.APPLE_TEAM_ID}.app.biyokart.ios` : null;
+const ANDROID_CERT_SHA256 = process.env.ANDROID_CERT_SHA256 || null;
 
 // --- yardımcılar ------------------------------------------------------------------
 
@@ -201,7 +204,7 @@ function sourceFromName(name, format) {
   return format === "json" ? "JSON verisi" : "CSV verisi";
 }
 
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, createdAt: u.createdAt });
+const publicUser = (u) => ({ id: u.id, email: u.email || null, name: u.name, createdAt: u.createdAt, anonymous: Boolean(u.anonymous) });
 const publicConnection = (c) => ({
   id: c.id, kind: c.kind, label: c.label, createdAt: c.createdAt, lastSyncAt: c.lastSyncAt || null, records: c.records || 0,
   lastSource: c.lastSource || null, tokenHint: c.tokenHint, deviceName: c.deviceName || null, appVersion: c.appVersion || null,
@@ -266,8 +269,11 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     connections: (user.connections || []).map(publicConnection),
   });
 
-  const pairCodes = new Map(); // kod → { userId, expires, connectionId }
+  const pairCodes = new Map(); // 6 haneli kod → eşleşme
+  const pairLinks = new Map(); // QR/bağlantıdaki uzun anahtar → aynı eşleşme
   const pairAttempts = new Map();
+  const magicLinks = new Map(); // uygulamadan panele şifresiz geçiş
+  const registerAttempts = new Map();
 
   function rateLimited(map, key, max, windowMs) {
     const now = Date.now();
@@ -328,11 +334,20 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
       return send(res, 201, { token, user: { name: u.name, email: u.email }, connection: publicConnection(connection) });
     }
 
+    // Hiçbir şey sormadan hesap oluştur: kullanıcı yalnızca sağlık verisi paylaşım onayını verir
+    if (m === "POST" && p === "/api/device/register") {
+      if (rateLimited(registerAttempts, ip, 20, 60 * 60 * 1000)) return fail(res, 429, "Çok fazla deneme yaptın. Biraz sonra tekrar dene.");
+      const body = await readJson(req);
+      const u = store.createUser({ email: null, name: "Biyokart kullanıcısı", anonymous: true });
+      const { connection, token } = createConnection(u, body.platform === "android" ? "android" : "ios", body);
+      return send(res, 201, { token, user: { name: u.name, email: null }, connection: publicConnection(connection) });
+    }
+
     if (m === "POST" && p === "/api/device/pair") {
       if (rateLimited(pairAttempts, ip, 10, 10 * 60 * 1000)) return fail(res, 429, "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.");
       const body = await readJson(req);
       const code = String(body.code || "").replace(/\D/g, "");
-      const entry = pairCodes.get(code);
+      const entry = body.token ? pairLinks.get(String(body.token)) : pairCodes.get(code);
       if (!entry || entry.expires < Date.now() || entry.connectionId) return fail(res, 400, "Kod geçersiz ya da süresi dolmuş. Panelden yeni kod al.");
       const u = store.getUser(entry.userId);
       if (!u) return fail(res, 400, "Kod geçersiz.");
@@ -346,13 +361,20 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     if (!found) return fail(res, 401, "Geçersiz ya da iptal edilmiş cihaz anahtarı.");
     const { user, connection } = found;
 
+    // Uygulamadan panele şifresiz geçiş: 5 dakikalık, tek kullanımlık giriş bağlantısı
+    if (m === "POST" && p === "/api/device/web-login") {
+      const t = crypto.randomBytes(24).toString("base64url");
+      magicLinks.set(t, { userId: user.id, expires: Date.now() + 5 * 60 * 1000 });
+      return send(res, 201, { url: `${originOf(req)}/giris/tek?t=${t}` });
+    }
+
     if (p === "/api/device/me") {
       if (m === "GET") {
         connection.lastSeenAt = new Date().toISOString();
         store.save();
         const h = health.summary(user.id);
         return send(res, 200, {
-          user: { name: user.name, email: user.email }, connection: publicConnection(connection),
+          user: { name: user.name, email: user.email || null, anonymous: Boolean(user.anonymous) }, connection: publicConnection(connection),
           health: { totalDays: h.totalDays, from: h.from, to: h.to }, panel: `${originOf(req)}/panel`,
         });
       }
@@ -440,6 +462,20 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     }
     if (m === "GET" && parts[0] === "me") return send(res, 200, { user: publicUser(user) });
 
+    // Uygulamanın kendiliğinden oluşturduğu hesaba e-posta ve şifre ekle
+    if (m === "POST" && parts[0] === "account" && parts[1] === "claim") {
+      const body = await readJson(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, "Geçerli bir e-posta adresi gir.");
+      if (password.length < 6) return fail(res, 400, "Şifre en az 6 karakter olmalı.");
+      const other = store.findUser(email);
+      if (other && other.id !== user.id) return fail(res, 409, "Bu e-posta başka bir hesapta kayıtlı.");
+      Object.assign(user, { email, name: user.anonymous ? firstName(email) : user.name, anonymous: false, ...hashPassword(password) });
+      store.save();
+      return send(res, 200, { user: publicUser(user) });
+    }
+
     if (m === "GET" && parts[0] === "dashboard") {
       const cards = store.listCards(user.id);
       return send(res, 200, { user: publicUser(user), stats: dashboardStats(cards), cards });
@@ -507,12 +543,23 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
       }
       // Telefon uygulamasını eşleştirmek için 10 dakikalık 6 haneli kod
       if (m === "POST" && parts[1] === "pair") {
-        for (const [c, e] of pairCodes) if (e.expires < Date.now() || e.userId === user.id) pairCodes.delete(c);
+        for (const [c, e] of pairCodes) {
+          if (e.expires < Date.now() || e.userId === user.id) { pairCodes.delete(c); pairLinks.delete(e.linkToken); }
+        }
         let code;
         do { code = String(crypto.randomInt(0, 1e6)).padStart(6, "0"); } while (pairCodes.has(code));
         const expires = Date.now() + 10 * 60 * 1000;
-        pairCodes.set(code, { userId: user.id, expires, connectionId: null });
-        return send(res, 201, { code, expiresAt: new Date(expires).toISOString(), server: originOf(req) });
+        const linkToken = crypto.randomBytes(16).toString("base64url");
+        const entry = { userId: user.id, expires, connectionId: null, linkToken };
+        pairCodes.set(code, entry);
+        pairLinks.set(linkToken, entry);
+        const origin = originOf(req);
+        return send(res, 201, {
+          code, expiresAt: new Date(expires).toISOString(), server: origin,
+          // Telefon kamerasıyla okutulan bağlantı; uygulama yüklüyse doğrudan uygulamada açılır
+          link: `${origin}/bagla?t=${linkToken}`,
+          appLink: `biyokart://bagla?t=${linkToken}&s=${encodeURIComponent(origin)}`,
+        });
       }
       if (m === "GET" && parts[1] === "pair" && parts[2]) {
         const e = pairCodes.get(parts[2]);
@@ -649,6 +696,26 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
         return await api(req, res, url, userFrom(req));
       }
       if (req.method !== "GET" && req.method !== "HEAD") return fail(res, 405, "İzin verilmeyen yöntem.");
+      if (url.pathname === "/giris/tek") {
+        const t = url.searchParams.get("t") || "";
+        const entry = magicLinks.get(t);
+        magicLinks.delete(t);
+        if (!entry || entry.expires < Date.now() || !store.getUser(entry.userId)) {
+          res.writeHead(302, { Location: "/giris?hata=baglanti" });
+          return res.end();
+        }
+        const token = store.createSession(entry.userId, SESSION_TTL);
+        res.writeHead(302, { Location: "/panel", "Set-Cookie": sessionCookie(req, token, SESSION_TTL / 1000) });
+        return res.end();
+      }
+      if (url.pathname === "/.well-known/apple-app-site-association") {
+        if (!APPLE_APP_ID) return fail(res, 404, "Yapılandırılmadı.");
+        return send(res, 200, { applinks: { details: [{ appIDs: [APPLE_APP_ID], components: [{ "/": "/bagla*" }] }] } });
+      }
+      if (url.pathname === "/.well-known/assetlinks.json") {
+        if (!ANDROID_CERT_SHA256) return fail(res, 404, "Yapılandırılmadı.");
+        return send(res, 200, [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "app.biyokart.android", sha256_cert_fingerprints: [ANDROID_CERT_SHA256] } }]);
+      }
       const user = userFrom(req);
       if ((url.pathname === "/panel" || url.pathname === "/saat") && !user) {
         res.writeHead(302, { Location: "/giris" }); return res.end();

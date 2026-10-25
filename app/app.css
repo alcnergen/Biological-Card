@@ -620,6 +620,36 @@ em {
 .callout--ok { background: rgba(61, 220, 151, 0.08); border-color: rgba(61, 220, 151, 0.3); color: #bff3da; }
 .connect pre { max-width: 100%; margin: 8px 0 0; padding: 14px; border-radius: 12px; background: #09090c; border: 1px solid var(--border); font-size: 12px; color: #9fb0c3; overflow-x: auto; }
 .method-tabs { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+.pair { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; align-items: start; }
+.pair--phone { grid-template-columns: 1fr; }
+.pair__qr { padding: 14px; border-radius: 22px; background: #fff; box-shadow: 0 20px 60px -20px rgba(255, 138, 61, 0.5); }
+.pair__qr svg { width: 100%; height: auto; display: block; }
+.pair__text .btn { margin-top: 16px; }
+.pair__expiry { display: block; margin-top: 14px; color: var(--faint); font-size: 13px; }
+.pair__fallback { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border); }
+.pair__fallback summary { cursor: pointer; color: var(--muted); font-size: 14px; font-weight: 600; }
+.pair__fallback[open] summary { margin-bottom: 10px; }
+.claim {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 24px;
+  align-items: center;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 138, 61, 0.07);
+  border: 1px solid rgba(255, 138, 61, 0.28);
+}
+.claim__text strong { display: block; }
+.claim__text span { color: var(--muted); font-size: 14px; }
+.claim__fields { display: flex; gap: 10px; flex-wrap: wrap; }
+.claim__fields .input { min-height: 44px; width: 210px; }
+@media (max-width: 860px) {
+  .pair { grid-template-columns: 1fr; }
+  .pair__qr { max-width: 240px; }
+  .claim { grid-template-columns: 1fr; }
+  .claim__fields .input { width: 100%; }
+}
 .pair-code { margin-top: 14px; display: inline-flex; align-items: center; gap: 4px; padding: 12px 18px; border-radius: 16px; background: #09090c; border: 1px solid rgba(255, 138, 61, 0.4); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(30px, 6vw, 40px); font-weight: 700; letter-spacing: 0.18em; color: var(--text); }
 .pair-code span { width: 12px; }
 .perm-chips { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }

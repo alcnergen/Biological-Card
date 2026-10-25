@@ -25,7 +25,7 @@ Demo hesabı: `demo@biyokart.app` / `biyokart123`. Herhangi bir e-posta ve şifr
 
 Her kullanıcının sağlık verisi hesabında kalıcı olarak tutulur (`data/health/`). Farklı kaynaklar tarih bazında birleşir. Aynı günün değeri için öncelik sırası: dosya < cihaz senkronu < manuel ölçüm. Analiz son 6 aya kadar olan veriyi kullanır.
 
-- **Telefon uygulamaları (önerilen):** `mobile/` klasöründeki iOS (HealthKit) ve Android (Health Connect) uygulamaları, kullanıcının izin verdiği verileri doğrudan telefondan okur ve arka planda eşitler. Apple Watch verisi iPhone'daki Sağlık uygulamasından; Galaxy Watch, Pixel Watch, Garmin ve Fitbit verisi Health Connect'ten gelir. Eşleşme, paneldeki 6 haneli kodla ya da uygulamada e-posta ve şifreyle yapılır. Ayrıntılar: [`mobile/README.md`](mobile/README.md).
+- **Telefon uygulamaları (önerilen):** `mobile/` klasöründeki iOS (HealthKit) ve Android (Health Connect) uygulamaları, kullanıcının izin verdiği verileri doğrudan telefondan okur ve arka planda eşitler. Apple Watch verisi iPhone'daki Sağlık uygulamasından; Galaxy Watch, Pixel Watch, Garmin ve Fitbit verisi Health Connect'ten gelir. Kullanıcının tek adımı sistemin "verilerimi paylaş" onayıdır: uygulama hesabı kendiliğinden oluşturur ya da paneldeki QR kodla mevcut hesaba eşleşir. Ayrıntılar: [`mobile/README.md`](mobile/README.md).
 - **Dosyadan:** Apple Sağlık `export.zip`, CSV ya da JSON hesaba aktarılabilir.
 - **Geliştiriciler için:** Panelden oluşturulan webhook anahtarıyla `POST /api/ingest` uç noktasına JSON gönderilebilir; Health Auto Export biçimi de kabul edilir.
 - **Manuel ölçüm:** Tarihli dinlenik nabız, HRV, VO₂ maks, uyku ve adım girişi. Aynı güne yapılan girişler birleşir.
@@ -79,6 +79,8 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `POST /api/connections` `{kind: ios|android|webhook}`: anahtarı yalnızca bir kez döner · `GET`/`DELETE /api/connections/:id` (`?veri=sil` verileri de siler)
 - `POST /api/connections/pair`: telefon uygulaması için 10 dakikalık 6 haneli kod · `GET /api/connections/pair/:kod`: eşleşme durumu
 - `POST /api/device/pair` `{code, platform, deviceName}` · `POST /api/device/login` `{email, password, platform, deviceName}`: uygulamaya cihaz anahtarı verir
+- `POST /api/device/register`: uygulama için sorusuz hesap oluşturur · `POST /api/device/pair` `{token}`: QR bağlantısıyla eşleşme
+- `POST /api/device/web-login` (Bearer): panele şifresiz geçiş için 5 dakikalık tek kullanımlık bağlantı (`/giris/tek?t=…`) · `POST /api/account/claim`: kendiliğinden oluşan hesaba e-posta ve şifre ekler
 - `GET`/`DELETE /api/device/me` (Bearer): bağlantı durumu ve uygulamadan bağlantıyı kesme
 - `POST /api/ingest`: cihazlardan veri alır. Gövdedeki `permissions` alanı izin verilen veri türlerini bildirir; `days` boşsa yalnızca durum güncellenir. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
 - `POST /api/jobs?type=&theme=&age=&sex=&filename=&store=1`: gövde ham dosya (`application/octet-stream`, zip dahil) ya da `{account: true}` / `{sample: true}` / `{manual: {...}, store: true}`
@@ -92,6 +94,8 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 | `PORT` | `3000` | Dinlenen port |
 | `DATA_DIR` | `./data` | Kullanıcı, oturum ve kartların tutulduğu klasör |
 | `GEN_PACE` | `1` | Üretim aşamalarının asgari süre çarpanı |
+| `APPLE_TEAM_ID` | — | Tanımlıysa iOS Universal Links için `apple-app-site-association` yayınlanır |
+| `ANDROID_CERT_SHA256` | — | Tanımlıysa Android App Links için `assetlinks.json` yayınlanır |
 | `COOKIE_SECURE` | — | `1` ise çerez yalnızca HTTPS'te gönderilir (proxy `X-Forwarded-Proto: https` gönderiyorsa kendiliğinden açılır) |
 
 ## Bilinen sınırlar

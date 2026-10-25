@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// Uygulamanın durumu: bağlantı, izin ve eşitleme.
 @MainActor
@@ -38,6 +39,66 @@ final class AppModel: ObservableObject {
         Session.serverURL = url
         serverText = url.absoluteString
         return true
+    }
+
+    /// Tek dokunuş: hesap yoksa sessizce oluştur, ardından Apple'ın sağlık verisi paylaşım onayını göster
+    func shareTapped() async {
+        error = nil
+        if Session.token == nil {
+            guard applyServer() else { return }
+            isWorking = true
+            do {
+                let auth = try await api.register(device: Session.device)
+                Session.token = auth.token
+                Session.user = auth.user
+                user = auth.user
+            } catch {
+                isWorking = false
+                self.error = error.localizedDescription
+                return
+            }
+            isWorking = false
+        }
+        await grantHealthAccess()
+    }
+
+    /// Paneldeki QR kod ya da bağlantı: biyokart://bagla?t=…&s=… veya https://alan/bagla?t=…
+    func handle(url: URL) async {
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              comps.host == "bagla" || comps.path.hasPrefix("/bagla"),
+              let token = comps.queryItems?.first(where: { $0.name == "t" })?.value else { return }
+        if let s = comps.queryItems?.first(where: { $0.name == "s" })?.value { serverText = s }
+        else if url.scheme == "https", let host = url.host { serverText = "https://\(host)" }
+        guard applyServer() else { return }
+        isWorking = true
+        error = nil
+        do {
+            let auth = try await api.pair(linkToken: token, device: Session.device)
+            // Telefon başka bir hesaba bağlıysa o bağlantı bırakılır (veriler o hesapta kalır)
+            if let old = Session.token { try? await api.disconnect(token: old) }
+            Session.clear()
+            Session.token = auth.token
+            Session.user = auth.user
+            user = auth.user
+            isWorking = false
+            // Bağlantıdan gelindiyse doğrudan paylaşım onayını göster
+            await grantHealthAccess()
+        } catch {
+            isWorking = false
+            self.error = error.localizedDescription
+            phase = Session.token == nil ? .onboarding : phase
+        }
+    }
+
+    /// Kartları şifre sormadan panelde aç
+    func openPanel() async {
+        guard let token = Session.token else { return }
+        do {
+            let url = try await api.webLogin(token: token)
+            await UIApplication.shared.open(url)
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     func connect(code: String) async {

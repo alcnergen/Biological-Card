@@ -49,13 +49,13 @@ private val Success = Color(0xFF3DDC97)
 private val Warning = Color(0xFFFFC266)
 private val Brand = Brush.linearGradient(listOf(Color(0xFFFFB23D), Accent, Color(0xFFFF5E57)))
 
-enum class Phase { NoHealthConnect, Connect, Permissions, Ready }
+enum class Phase { NoHealthConnect, Welcome, Ready }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
     private val reader = HealthReader(app)
 
-    var phase by mutableStateOf(Phase.Connect)
+    var phase by mutableStateOf(Phase.Welcome)
     var server by mutableStateOf(prefs.server)
     var busy by mutableStateOf(false)
     var syncing by mutableStateOf(false)
@@ -70,11 +70,71 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Uygulama her öne geldiğinde: izinleri yeniden oku, izin varsa eşitle */
     fun refresh() = viewModelScope.launch {
         if (HealthReader.sdkStatus(getApplication()) != HealthConnectClient.SDK_AVAILABLE) { phase = Phase.NoHealthConnect; return@launch }
-        if (prefs.token == null) { phase = Phase.Connect; return@launch }
+        if (prefs.token == null) { phase = Phase.Welcome; return@launch }
         granted = runCatching { reader.grantedKeys() }.getOrDefault(emptyList())
-        phase = if (granted.any { it in HealthReader.DATA_PERMISSIONS }) Phase.Ready else Phase.Permissions
+        phase = if (granted.any { it in HealthReader.DATA_PERMISSIONS }) Phase.Ready else Phase.Welcome
         if (phase == Phase.Ready && System.currentTimeMillis() - prefs.lastSyncAt > 15 * 60 * 1000) syncNow()
         else loadStatus()
+    }
+
+    /**
+     * Tek dokunuş: hesap yoksa sessizce oluştur, ardından Health Connect'in paylaşım onayını göster.
+     * [requestPermissions] izin ekranını açar (Activity'de kayıtlı).
+     */
+    fun shareTapped(requestPermissions: () -> Unit) = viewModelScope.launch {
+        error = null
+        if (prefs.token == null) {
+            busy = true
+            try {
+                saveAuth(Api(normalizedServer()).register(SyncManager.deviceName(getApplication()), BuildConfig.VERSION_NAME))
+            } catch (e: Exception) {
+                error = e.message
+                return@launch
+            } finally { busy = false }
+        }
+        requestPermissions()
+    }
+
+    /** Paneldeki QR kod: biyokart://bagla?t=…&s=… ya da https://alan/bagla?t=… */
+    fun handleLink(uri: Uri, requestPermissions: () -> Unit) = viewModelScope.launch {
+        val isPair = (uri.scheme == "biyokart" && uri.host == "bagla") || (uri.scheme == "https" && uri.path.orEmpty().startsWith("/bagla"))
+        val linkToken = uri.getQueryParameter("t")
+        if (!isPair || linkToken.isNullOrBlank()) return@launch
+        server = uri.getQueryParameter("s") ?: "https://${uri.host}"
+        busy = true; error = null
+        try {
+            val res = Api(normalizedServer()).pairWithLink(linkToken, SyncManager.deviceName(getApplication()), BuildConfig.VERSION_NAME)
+            // Telefon başka bir hesaba bağlıysa o bağlantı bırakılır (veriler o hesapta kalır)
+            prefs.token?.let { old -> runCatching { Api(prefs.server).disconnect(old) } }
+            prefs.clear()
+            saveAuth(res)
+            phase = Phase.Welcome
+            requestPermissions()
+        } catch (e: Exception) {
+            error = e.message
+        } finally { busy = false }
+    }
+
+    /** Kartları şifre sormadan panelde aç */
+    fun openPanel(open: (String) -> Unit) = viewModelScope.launch {
+        val token = prefs.token ?: return@launch
+        try { open(Api(prefs.server).webLogin(token)) } catch (e: Exception) { error = e.message }
+    }
+
+    private fun normalizedServer(): String {
+        var url = server.trim()
+        if (!url.startsWith("http")) url = "https://$url"
+        return url
+    }
+
+    private fun saveAuth(res: org.json.JSONObject) {
+        prefs.server = normalizedServer()
+        prefs.token = res.getString("token")
+        val user = res.getJSONObject("user")
+        prefs.userName = user.optString("name")
+        prefs.userEmail = user.optString("email").takeIf { it.isNotEmpty() && it != "null" }
+        userEmail = prefs.userEmail
+        server = prefs.server
     }
 
     fun connectWithCode(code: String) = authenticate { api ->
@@ -86,19 +146,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun authenticate(call: suspend (Api) -> org.json.JSONObject) = viewModelScope.launch {
-        var url = server.trim()
-        if (!url.startsWith("http")) url = "https://$url"
         busy = true; error = null
         try {
-            val res = call(Api(url))
-            prefs.server = url
-            prefs.token = res.getString("token")
-            val user = res.getJSONObject("user")
-            prefs.userName = user.optString("name")
-            prefs.userEmail = user.optString("email")
-            userEmail = prefs.userEmail
-            server = url
-            phase = Phase.Permissions
+            saveAuth(call(Api(normalizedServer())))
+            phase = Phase.Welcome
         } catch (e: Exception) {
             error = e.message
         } finally { busy = false }
@@ -155,24 +206,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SyncManager.cancel(getApplication())
         prefs.clear()
         totalDays = null; userEmail = null; lastSyncAt = 0
-        phase = Phase.Connect
+        phase = Phase.Welcome
         error = message
     }
 }
 
 class MainActivity : ComponentActivity() {
     private lateinit var permissionLauncher: androidx.activity.result.ActivityResultLauncher<Set<String>>
+    private var pendingLink by mutableStateOf<Uri?>(null)
+    private var onLink: (Uri) -> Unit = {}
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.let { onLink(it) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pendingLink = intent?.data
         enableEdgeToEdge()
         val contract: ActivityResultContract<Set<String>, Set<String>> = PermissionController.createRequestPermissionResultContract()
         var onResult: (Set<String>) -> Unit = {}
         permissionLauncher = registerForActivityResult(contract) { onResult(it) }
+        val requestPermissions = { permissionLauncher.launch(HealthReader.ALL_PERMISSIONS) }
 
         setContent {
             val vm: MainViewModel = viewModel()
             onResult = { vm.onPermissionsResult(it) }
+            // QR kod ya da bağlantıyla açıldıysa kendiliğinden eşleş ve paylaşım onayını göster
+            LaunchedEffect(pendingLink) {
+                pendingLink?.let { uri -> vm.handleLink(uri, requestPermissions); pendingLink = null }
+            }
+            onLink = { uri -> vm.handleLink(uri, requestPermissions) }
             // Her öne gelişte izinleri yeniden oku (Health Connect ayarlarından değişmiş olabilir)
             LifecycleResumeEffect(Unit) {
                 vm.refresh()
@@ -182,9 +247,10 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding()) {
                     when (vm.phase) {
                         Phase.NoHealthConnect -> NoHealthConnectScreen { openHealthConnectInStore() }
-                        Phase.Connect -> ConnectScreen(vm)
-                        Phase.Permissions -> PermissionsScreen(vm) { permissionLauncher.launch(HealthReader.ALL_PERMISSIONS) }
-                        Phase.Ready -> HomeScreen(vm, onManage = { openHealthConnectSettings() }, onOpenPanel = { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) })
+                        Phase.Welcome -> WelcomeScreen(vm, onShare = { vm.shareTapped(requestPermissions) })
+                        Phase.Ready -> HomeScreen(vm, onManage = { openHealthConnectSettings() }, onOpenPanel = {
+                            vm.openPanel { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        })
                     }
                 }
             }
@@ -274,29 +340,65 @@ private fun NoHealthConnectScreen(onInstall: () -> Unit) = Screen {
     PrimaryButton("Health Connect'i yükle", onClick = onInstall)
 }
 
+private val SHARED_DATA = listOf(
+    Icons.Filled.Favorite to "Dinlenik nabız ve nabız",
+    Icons.Filled.MonitorHeart to "Kalp atış hızı değişkenliği (HRV)",
+    Icons.Filled.Air to "VO₂ maks",
+    Icons.Filled.Bedtime to "Uyku evreleri",
+    Icons.Filled.DirectionsWalk to "Adım ve aktif kalori",
+    Icons.Filled.History to "Son 6 ayın geçmişi",
+)
+
+/** İlk ekran. Tek iş: kullanıcıdan sağlık verisini paylaşma onayı almak. */
 @Composable
-private fun ConnectScreen(vm: MainViewModel) = Screen {
+private fun WelcomeScreen(vm: MainViewModel, onShare: () -> Unit) = Screen {
+    var showAccount by remember { mutableStateOf(false) }
+    Logo()
+    Headline("Saatinin verisi,\ntek dokunuşla.", "Paylaşmayı onayla; Galaxy Watch, Pixel Watch, Garmin ya da Fitbit verilerin Health Connect üzerinden Biyokart'a kendiliğinden eşitlensin. Dosya, kod ya da şifre yok.")
+    vm.userEmail?.let {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Filled.Link, null, tint = Success, modifier = Modifier.size(18.dp))
+            Text("$it hesabına bağlanacak", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        }
+    }
+    Card {
+        Text("Paylaşılacak veriler", color = Color.White, fontWeight = FontWeight.Bold)
+        SHARED_DATA.forEach { (icon, title) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+                Text(title, color = Color.White, fontSize = 15.sp)
+            }
+        }
+        Text("Bir sonraki ekranda Health Connect hangi verilerin paylaşılacağını tek tek sorar; istemediğini kapatabilirsin.", color = Muted, fontSize = 13.sp)
+    }
+    ErrorText(vm.error)
+    PrimaryButton("Verilerimi Biyokart ile paylaş", busy = vm.busy, onClick = onShare)
+    Text("Veriler yalnızca senin Biyokart hesabına gönderilir. Paylaşımı istediğin an Ayarlar › Health Connect › Uygulama izinleri › Biyokart'tan kapatabilirsin.",
+        color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+    if (vm.userEmail == null) {
+        TextButton(onClick = { showAccount = !showAccount }, modifier = Modifier.fillMaxWidth()) { Text("Zaten hesabım var") }
+        if (showAccount) AccountConnect(vm)
+    }
+}
+
+/** QR okutulamıyorsa: panelden alınan kodla ya da e-postayla bağlan */
+@Composable
+private fun AccountConnect(vm: MainViewModel) {
     var useCode by remember { mutableStateOf(true) }
     var code by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var showServer by remember { mutableStateOf(false) }
-
-    Logo()
-    Headline("Saatinin verisi,\nsenin izninle.", "Biyokart, Health Connect'te izin verdiğin verileri okur ve hesabına eşitler. Galaxy Watch, Pixel Watch, Garmin ve Fitbit verileri dahil. Dosya ya da JSON ile uğraşmana gerek yok.")
-
-    TabRow(selectedTabIndex = if (useCode) 0 else 1, containerColor = Surface, contentColor = Accent) {
-        Tab(selected = useCode, onClick = { useCode = true }, text = { Text("Kodla bağlan") })
-        Tab(selected = !useCode, onClick = { useCode = false }, text = { Text("E-posta ile giriş") })
-    }
-
     Card {
+        Text("En kolayı paneldeki QR kodu telefonunun kamerasıyla okutmak. Okutamıyorsan:", color = Muted, fontSize = 14.sp)
+        TabRow(selectedTabIndex = if (useCode) 0 else 1, containerColor = Surface, contentColor = Accent) {
+            Tab(selected = useCode, onClick = { useCode = true }, text = { Text("Kodla") })
+            Tab(selected = !useCode, onClick = { useCode = false }, text = { Text("E-posta ile") })
+        }
         if (useCode) {
-            Text("Panelde Cihazlar › Android ve Wear OS › Bağla ekranındaki 6 haneli kodu gir.", color = Muted, fontSize = 14.sp)
             OutlinedTextField(
                 value = code, onValueChange = { v -> code = v.filter(Char::isDigit).take(6) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("000000") },
-                textStyle = LocalTextStyle.current.copy(fontSize = 30.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, letterSpacing = 6.sp),
+                textStyle = LocalTextStyle.current.copy(fontSize = 28.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, letterSpacing = 6.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             )
         } else {
@@ -305,54 +407,10 @@ private fun ConnectScreen(vm: MainViewModel) = Screen {
             OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Şifre") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         }
-        TextButton(onClick = { showServer = !showServer }) { Text(if (showServer) "Sunucu adresini gizle" else "Sunucu adresi", color = Muted) }
-        if (showServer) {
-            OutlinedTextField(vm.server, { vm.server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Sunucu") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        }
-    }
-    ErrorText(vm.error)
-    PrimaryButton("Bağlan", busy = vm.busy, enabled = if (useCode) code.length == 6 else email.isNotBlank() && password.isNotEmpty()) {
-        if (useCode) vm.connectWithCode(code) else vm.connectWithEmail(email, password)
-    }
-}
-
-private val PERMISSION_ROWS = listOf(
-    Triple(Icons.Filled.Favorite, "Dinlenik nabız ve nabız", "Kalp sağlığı ve toparlanma"),
-    Triple(Icons.Filled.MonitorHeart, "Kalp atış hızı değişkenliği (HRV)", "Stres ve toparlanma"),
-    Triple(Icons.Filled.Air, "VO₂ maks", "Kardiyo kapasite ve biyolojik yaş"),
-    Triple(Icons.Filled.Bedtime, "Uyku", "Uyku evreleri ve skoru"),
-    Triple(Icons.Filled.DirectionsWalk, "Adım ve aktif kalori", "Günlük hareket"),
-    Triple(Icons.Filled.History, "Geçmiş veri", "Son 6 ayı tek seferde getirmek için"),
-    Triple(Icons.Filled.Sync, "Arka planda erişim", "Uygulama kapalıyken de eşitlemek için"),
-)
-
-@Composable
-private fun PermissionsScreen(vm: MainViewModel, onRequest: () -> Unit) = Screen {
-    Logo()
-    vm.userEmail?.let {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Filled.CheckCircle, null, tint = Success, modifier = Modifier.size(18.dp))
-            Text("$it hesabına bağlandın", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        }
-    }
-    Headline("Hangi verileri okuyalım?", "Bir sonraki ekranda Health Connect her veri türü için ayrı izin ister. Sadece istediklerini açabilirsin; kartlar izin verdiğin verilerle üretilir.")
-    Card {
-        PERMISSION_ROWS.forEach { (icon, title, sub) -> PermissionRow(icon, title, sub) }
-    }
-    Text("Veriler yalnızca senin Biyokart hesabına gönderilir. İzinleri istediğin an Ayarlar › Health Connect › Uygulama izinleri › Biyokart'tan değiştirebilirsin; izni kaldırılan veri okunmaz.",
-        color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-    ErrorText(vm.error)
-    PrimaryButton("Sağlık verilerine erişime izin ver", onClick = onRequest)
-}
-
-@Composable
-private fun PermissionRow(icon: ImageVector, title: String, sub: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
-        Column {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text(sub, color = Muted, fontSize = 13.sp)
+        OutlinedTextField(vm.server, { vm.server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Sunucu adresi") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        PrimaryButton("Bağlan", busy = vm.busy, enabled = if (useCode) code.length == 6 else email.isNotBlank() && password.isNotEmpty()) {
+            if (useCode) vm.connectWithCode(code) else vm.connectWithEmail(email, password)
         }
     }
 }
@@ -364,7 +422,7 @@ private val LABELS = mapOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeScreen(vm: MainViewModel, onManage: () -> Unit, onOpenPanel: (String) -> Unit) = Screen {
+private fun HomeScreen(vm: MainViewModel, onManage: () -> Unit, onOpenPanel: () -> Unit) = Screen {
     var confirm by remember { mutableStateOf(false) }
     Logo()
     Card {
@@ -393,10 +451,10 @@ private fun HomeScreen(vm: MainViewModel, onManage: () -> Unit, onOpenPanel: (St
             Text("Arka planda erişim kapalı: veriler uygulamayı açtığında eşitlenir.", color = Warning, fontSize = 13.sp)
         }
         TextButton(onClick = onManage, contentPadding = PaddingValues(0.dp)) { Text("İzinleri Health Connect'te yönet") }
-        vm.panelUrl?.let { url -> TextButton(onClick = { onOpenPanel(url) }, contentPadding = PaddingValues(0.dp)) { Text("Kartlarını panelde gör") } }
+        TextButton(onClick = onOpenPanel, contentPadding = PaddingValues(0.dp)) { Text("Kartlarını panelde gör") }
         TextButton(onClick = { confirm = true }, contentPadding = PaddingValues(0.dp)) { Text("Bağlantıyı kes", color = Color(0xFFFF8A84)) }
     }
-    vm.userEmail?.let { Text("$it · ${Uri.parse(vm.server).host}", color = Muted, fontSize = 12.sp) }
+    Text(listOfNotNull(vm.userEmail, Uri.parse(vm.server).host).joinToString(" · "), color = Muted, fontSize = 12.sp)
 
     if (confirm) {
         AlertDialog(

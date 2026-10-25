@@ -40,6 +40,10 @@ targets:
         NSHealthShareUsageDescription: "Biyokart; dinlenik nabız, HRV, VO₂ maks, nabız, adım, aktif enerji ve uyku verilerini okuyarak biyolojik yaşını, kalp sağlığını, uykunu ve toparlanmanı hesaplar. Veriler yalnızca senin Biyokart hesabına gönderilir."
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [app.biyokart.sync]
+        # Paneldeki QR kodun açtığı biyokart://bagla bağlantısı
+        CFBundleURLTypes:
+          - CFBundleURLName: app.biyokart.pair
+            CFBundleURLSchemes: [biyokart]
         # Varsayılan sunucu; uygulamada değiştirilebilir
         BiyokartServerURL: "https://biyokart.app"
     entitlements:
@@ -48,3 +52,6 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true
+        # https://biyokart.app/bagla bağlantıları uygulama yüklüyse doğrudan uygulamada açılır
+        # (sunucuda APPLE_TEAM_ID tanımlı olmalı; alan adını kendi adresinle değiştir)
+        com.apple.developer.associated-domains: ["applinks:biyokart.app"]

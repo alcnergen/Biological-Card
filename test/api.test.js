@@ -285,3 +285,69 @@ test("Telefon uygulaması: e-posta ve şifreyle giriş", async (t) => {
   assert.equal(data.connection.kind, "android");
   assert.equal((await call("/api/health")).data.connections[0].deviceName, "Pixel 9");
 });
+
+test("Tek dokunuş: uygulama hesabı kendisi oluşturur, panele şifresiz geçer, e-posta sonradan eklenir", async (t) => {
+  const { call, base } = await setup(t);
+  const post = (path, body, token) => fetch(base + path, {
+    method: "POST", redirect: "manual",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body || {}),
+  }).then(async (r) => ({ status: r.status, data: await r.json() }));
+
+  const reg = await post("/api/device/register", { platform: "ios", deviceName: "iPhone 16" });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.data.user.email, null);
+  const sync = await post("/api/ingest", { permissions: ["rhr"], days: [{ date: "2026-10-20", resting_hr: 57 }] }, reg.data.token);
+  assert.equal(sync.data.days, 1);
+
+  // Uygulamadaki "Kartlarını panelde gör": tek kullanımlık giriş bağlantısı
+  const { data: { url } } = await post("/api/device/web-login", {}, reg.data.token);
+  const path = new URL(url).pathname + new URL(url).search;
+  const first = await fetch(base + path, { redirect: "manual" });
+  assert.equal(first.status, 302);
+  assert.equal(first.headers.get("location"), "/panel");
+  const cookie = first.headers.get("set-cookie").split(";")[0];
+  const again = await fetch(base + path, { redirect: "manual" });
+  assert.equal(again.headers.get("location"), "/giris?hata=baglanti", "bağlantı tek kullanımlık");
+
+  const dash = await fetch(`${base}/api/dashboard`, { headers: { Cookie: cookie } }).then((r) => r.json());
+  assert.equal(dash.user.anonymous, true);
+  const health = await fetch(`${base}/api/health`, { headers: { Cookie: cookie } }).then((r) => r.json());
+  assert.equal(health.totalDays, 1);
+
+  // İsteğe bağlı: e-posta ekle; sonra normal girişle de açılır
+  await call("/api/login", { method: "POST", json: { email: "dolu@ornek.com", password: "x" } });
+  const claim = (email) => fetch(`${base}/api/account/claim`, {
+    method: "POST", headers: { Cookie: cookie, "X-Biyokart": "1", "Content-Type": "application/json" }, body: JSON.stringify({ email, password: "gizli12" }),
+  });
+  assert.equal((await claim("dolu@ornek.com")).status, 409);
+  const ok = await (await claim("selin@ornek.com")).json();
+  assert.equal(ok.user.anonymous, false);
+  assert.equal(ok.user.name, "Selin");
+  const login = await call("/api/login", { method: "POST", json: { email: "selin@ornek.com", password: "gizli12" } });
+  assert.equal(login.status, 200);
+  assert.equal((await call("/api/health")).data.totalDays, 1);
+});
+
+test("QR bağlantısıyla eşleşme: kod girmeden, tek kullanımlık", async (t) => {
+  const { call, base } = await setup(t);
+  await call("/api/login", { method: "POST", json: { email: "a@b.co", password: "x" } });
+  const pair = (await call("/api/connections/pair", { method: "POST" })).data;
+  assert.match(pair.link, /\/bagla\?t=[\w-]+$/);
+  assert.match(pair.appLink, /^biyokart:\/\/bagla\?t=[\w-]+&s=/);
+  const token = new URL(pair.link).searchParams.get("t");
+  const go = (body) => fetch(`${base}/api/device/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await go({ token, platform: "android", deviceName: "Galaxy S25" });
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).user.email, "a@b.co");
+  assert.equal((await go({ token, platform: "android" })).status, 400);
+  assert.equal((await call(`/api/connections/pair/${pair.code}`)).data.status, "paired");
+  // QR'ın açtığı sayfa herkese açık
+  assert.equal((await fetch(pair.link)).status, 200);
+});
+
+test("Uygulama bağlantısı doğrulama dosyaları yalnızca yapılandırılınca yayınlanır", async (t) => {
+  const { base } = await setup(t);
+  assert.equal((await fetch(`${base}/.well-known/apple-app-site-association`)).status, 404);
+  assert.equal((await fetch(`${base}/.well-known/assetlinks.json`)).status, 404);
+});

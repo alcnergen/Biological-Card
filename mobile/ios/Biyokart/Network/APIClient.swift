@@ -9,7 +9,7 @@ struct APIError: LocalizedError {
 
 struct SessionUser: Codable, Equatable {
     let name: String
-    let email: String
+    let email: String?
 }
 
 struct AuthResponse: Decodable {
@@ -82,6 +82,27 @@ struct APIClient {
         try await send("/api/device/pair", method: "POST", body: [
             "code": code, "platform": "ios", "deviceName": device.name, "appVersion": device.appVersion,
         ])
+    }
+
+    /// Hiçbir şey sormadan hesap oluşturur; kullanıcı yalnızca paylaşım onayını verir
+    func register(device: SyncPayload.Device) async throws -> AuthResponse {
+        try await send("/api/device/register", method: "POST", body: [
+            "platform": "ios", "deviceName": device.name, "appVersion": device.appVersion,
+        ])
+    }
+
+    /// Paneldeki QR kodun içindeki tek kullanımlık anahtarla eşleş
+    func pair(linkToken: String, device: SyncPayload.Device) async throws -> AuthResponse {
+        try await send("/api/device/pair", method: "POST", body: [
+            "token": linkToken, "platform": "ios", "deviceName": device.name, "appVersion": device.appVersion,
+        ])
+    }
+
+    /// Panele şifresiz geçiş için 5 dakikalık giriş bağlantısı
+    func webLogin(token: String) async throws -> URL {
+        let res: [String: String] = try await send("/api/device/web-login", method: "POST", body: nil, token: token)
+        guard let s = res["url"], let url = URL(string: s) else { throw APIError(message: "Panel bağlantısı alınamadı.", status: 0) }
+        return url
     }
 
     func status(token: String) async throws -> DeviceStatus {

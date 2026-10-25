@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Telefonunu bağla — Biyokart</title>
+  <meta name="theme-color" content="#0B0B10">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+  <main class="auth">
+    <div class="auth__col">
+      <section class="auth-card" aria-labelledby="t">
+        <div class="auth-card__logo"><span class="brand"><img src="/img/logo.svg" alt="" width="36" height="36"><span>Biyokart</span></span></div>
+        <h1 id="t">Verilerini <em>paylaşmaya</em> hazırsın</h1>
+        <p class="auth-card__lead" id="lead">Biyokart uygulaması açılacak ve tek bir onayla saatinin verisini hesabına eşitleyecek.</p>
+        <div class="auth-form" id="mobile" hidden>
+          <a class="btn btn--primary btn--block" id="open-app" href="#">Biyokart uygulamasında aç</a>
+          <p class="auth-card__lead">Uygulama yüklü değil mi? <span id="store"></span> uygulamasında <b>Biyokart</b>'ı arayıp yükle, sonra bu sayfaya dönüp butona tekrar dokun.</p>
+        </div>
+        <div class="auth-form" id="desktop" hidden>
+          <div class="callout">Bu bağlantı telefonda açılmalı. Paneldeki QR kodu telefonunun kamerasıyla okut.</div>
+          <a class="btn btn--ghost btn--block" href="/panel#cihazlar">Panele dön</a>
+        </div>
+        <div class="auth-form" id="invalid" hidden>
+          <div class="form-error">Bağlantı eksik ya da hatalı. Panelde Cihazlar › Bağla ile yeni bir QR kod al.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const t = new URLSearchParams(location.search).get("t");
+      if (!t || !/^[\w-]{10,64}$/.test(t)) { document.getElementById("invalid").hidden = false; return; }
+      const ua = navigator.userAgent;
+      const ios = /iPhone|iPad|iPod/.test(ua);
+      const android = /Android/.test(ua);
+      if (!ios && !android) { document.getElementById("desktop").hidden = false; return; }
+      const appLink = `biyokart://bagla?t=${encodeURIComponent(t)}&s=${encodeURIComponent(location.origin)}`;
+      const btn = document.getElementById("open-app");
+      btn.href = appLink;
+      document.getElementById("store").textContent = ios ? "App Store" : "Google Play";
+      document.getElementById("mobile").hidden = false;
+      // Uygulama yüklüyse hemen aç (yüklü değilse sayfa olduğu gibi kalır)
+      setTimeout(() => { location.href = appLink; }, 300);
+    })();
+  </script>
+</body>
+</html>

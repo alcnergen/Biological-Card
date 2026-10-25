@@ -17,8 +17,7 @@ struct RootView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             switch model.phase {
-            case .onboarding: ConnectView()
-            case .permissions: PermissionsView()
+            case .onboarding, .permissions: WelcomeView()
             case .ready: HomeView()
             }
         }
@@ -82,8 +81,10 @@ struct Logo: View {
 
 // MARK: - Bağlanma
 
+/// "Zaten hesabım var" sayfası: panelden alınan kodla ya da e-posta ile bağlanma (QR okutulamıyorsa)
 struct ConnectView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var useCode = true
     @State private var code = ""
     @State private var email = ""
@@ -93,12 +94,9 @@ struct ConnectView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Logo().padding(.top, 24)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Saatinin verisi,\nsenin izninle.").font(.system(size: 34, weight: .heavy))
-                    Text("Biyokart, izin verdiğin Apple Sağlık verilerini okur ve hesabına eşitler. Apple Watch'un ölçtüğü nabız, HRV, VO₂ maks ve uyku da dahil. Dosya ya da JSON ile uğraşmana gerek yok.")
-                        .foregroundStyle(Theme.muted)
-                }
+                Text("Zaten hesabım var").font(.system(size: 28, weight: .heavy)).padding(.top, 24)
+                Text("En kolayı paneldeki QR kodu telefonunun kamerasıyla okutmak. Okutamıyorsan kodla ya da e-postanla bağlan.")
+                    .foregroundStyle(Theme.muted)
 
                 Picker("Bağlanma yolu", selection: $useCode) {
                     Text("Kodla bağlan").tag(true)
@@ -144,6 +142,7 @@ struct ConnectView: View {
                     Task {
                         if useCode { await model.connect(code: code) }
                         else { await model.connect(email: email, password: password) }
+                        if model.error == nil { dismiss() }
                     }
                 }
                 .disabled(useCode ? code.count != 6 : (email.isEmpty || password.isEmpty))
@@ -154,52 +153,59 @@ struct ConnectView: View {
     }
 }
 
-// MARK: - İzinler
+// MARK: - Tek dokunuşla paylaşım
 
-struct PermissionsView: View {
+/// İlk ekran. Tek iş: kullanıcıdan sağlık verisini paylaşma onayı almak.
+struct WelcomeView: View {
     @EnvironmentObject var model: AppModel
+    @State private var showConnect = false
 
-    private let items: [(String, String, String)] = [
-        ("heart.fill", "Dinlenik nabız ve nabız", "Kalp sağlığı ve toparlanma"),
-        ("waveform.path.ecg", "Kalp atış hızı değişkenliği (HRV)", "Stres ve toparlanma"),
-        ("lungs.fill", "VO₂ maks", "Kardiyo kapasite ve biyolojik yaş"),
-        ("bed.double.fill", "Uyku evreleri", "Uyku skoru"),
-        ("figure.walk", "Adım ve aktif enerji", "Günlük hareket"),
-        ("person.fill", "Doğum tarihi ve cinsiyet", "Yaşına göre karşılaştırma"),
+    private let items: [(String, String)] = [
+        ("heart.fill", "Dinlenik nabız ve nabız"),
+        ("waveform.path.ecg", "Kalp atış hızı değişkenliği (HRV)"),
+        ("lungs.fill", "VO₂ maks"),
+        ("bed.double.fill", "Uyku evreleri"),
+        ("figure.walk", "Adım ve aktif enerji"),
+        ("person.fill", "Doğum tarihi ve cinsiyet"),
     ]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 Logo().padding(.top, 24)
-                if let user = model.user {
-                    Label("\(user.email) hesabına bağlandın", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
-                }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Hangi verileri okuyalım?").font(.system(size: 30, weight: .heavy))
-                    Text("Bir sonraki ekranda Apple Sağlık her veri türü için ayrı ayrı izin ister. Sadece istediklerini açabilirsin; kartlar izin verdiğin verilerle üretilir.")
+                    Text("Saatinin verisi,\ntek dokunuşla.").font(.system(size: 34, weight: .heavy))
+                    Text("Paylaşmayı onayla; Apple Watch ve iPhone'unun Sağlık verileri Biyokart'a kendiliğinden eşitlensin, geçmiş 6 ay dahil. Dosya, kod ya da şifre yok.")
                         .foregroundStyle(Theme.muted)
                 }
-                Card {
-                    ForEach(items, id: \.1) { icon, title, sub in
-                        HStack(spacing: 14) {
-                            Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(title).font(.subheadline.weight(.semibold))
-                                Text(sub).font(.caption).foregroundStyle(Theme.muted)
-                            }
-                        }
-                    }
+                if let user = model.user, let email = user.email {
+                    Label("\(email) hesabına bağlanacak", systemImage: "link")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
                 }
-                Text("Veriler yalnızca senin Biyokart hesabına gönderilir. İzinleri istediğin an Ayarlar › Sağlık › Veri Erişimi ve Aygıtlar › Biyokart'tan değiştirebilirsin; izin verilmeyen veri okunmaz.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                Card {
+                    Text("Paylaşılacak veriler").font(.headline)
+                    ForEach(items, id: \.1) { icon, title in
+                        Label(title, systemImage: icon).font(.subheadline)
+                    }
+                    Text("Bir sonraki ekranda Apple hangi verilerin paylaşılacağını tek tek sorar; istemediğini kapatabilirsin.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
                 if let error = model.error { ErrorBanner(text: error) }
-                PrimaryButton(title: "Sağlık verilerine erişime izin ver", busy: model.isWorking) {
-                    Task { await model.grantHealthAccess() }
+                PrimaryButton(title: "Verilerimi Biyokart ile paylaş", busy: model.isWorking) {
+                    Task { await model.shareTapped() }
+                }
+                Text("Veriler yalnızca senin Biyokart hesabına gönderilir. Paylaşımı istediğin an Ayarlar › Sağlık › Veri Erişimi ve Aygıtlar › Biyokart'tan kapatabilirsin.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+                if model.user == nil {
+                    Button("Zaten hesabım var") { showConnect = true }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
                 }
             }
             .padding(24)
+        }
+        .sheet(isPresented: $showConnect) {
+            ConnectView().environmentObject(model).presentationDetents([.large])
         }
     }
 }
@@ -249,9 +255,13 @@ struct HomeView: View {
                     Text("Nasıl çalışır?").font(.headline)
                     Text("Apple Watch yeni ölçüm yazdığında iOS uygulamayı arka planda uyandırır ve veriler kendiliğinden gönderilir. Uygulamayı açık tutman gerekmez.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
-                    if let panel = model.panelURL {
-                        Link(destination: panel) { Label("Kartlarını panelde gör", systemImage: "arrow.up.right.square") }
-                            .font(.subheadline.weight(.semibold))
+                    Button { Task { await model.openPanel() } } label: {
+                        Label("Kartlarını panelde gör", systemImage: "arrow.up.right.square")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    if model.user?.email == nil {
+                        Text("Hesabın bu telefona bağlı. Başka cihazdan da girmek istersen panelde e-posta ekleyebilirsin.")
+                            .font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
 
@@ -266,9 +276,8 @@ struct HomeView: View {
                     }
                 }
 
-                if let user = model.user {
-                    Text("\(user.email) · \(Session.serverURL.host ?? "")").font(.caption).foregroundStyle(Theme.muted)
-                }
+                Text([model.user?.email, Session.serverURL.host].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(Theme.muted)
             }
             .padding(20)
         }

@@ -82,6 +82,15 @@
         <button class="btn btn--primary btn--new" type="button" data-open-tool><svg><use href="#i-plus"/></svg>Yeni kart</button>
       </div>
 
+      <div class="claim" id="claim" hidden>
+        <div class="claim__text"><strong>Hesabını koru</strong><span>Bu hesap telefon uygulamasından kendiliğinden oluşturuldu. Başka cihazdan da girebilmek için istersen e-posta ve şifre ekle.</span></div>
+        <form class="claim__fields" id="claim-form" novalidate>
+          <input class="input" id="claim-email" type="email" autocomplete="email" placeholder="E-posta" aria-label="E-posta" required>
+          <input class="input" id="claim-password" type="password" autocomplete="new-password" placeholder="Şifre (en az 6 karakter)" aria-label="Şifre" required>
+          <button class="btn btn--primary" type="submit">Kaydet</button>
+        </form>
+      </div>
+
       <div class="stats" id="stats" aria-live="polite">
         <article class="stat" data-stat="bioAge">
           <div class="stat__label"><span class="stat__icon"><svg><use href="#i-age"/></svg></span>Biyolojik yaş</div>
@@ -440,6 +449,7 @@
 
   <div class="toast-wrap" id="toasts" aria-live="polite"></div>
 
+  <script src="/app/vendor/qrcode.js" defer></script>
   <script src="/app/panel.js" defer></script>
 </body>
 </html>

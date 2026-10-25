@@ -22,6 +22,10 @@ struct BiyokartApp: App {
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
+                .onOpenURL { url in Task { await model.handle(url: url) } }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL { Task { await model.handle(url: url) } }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             // Uygulama öne geldiğinde sessizce eşitle
