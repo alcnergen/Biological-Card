@@ -950,7 +950,18 @@ function seedDemo(store, health) {
   };
   demo.connections = [connection];
   health.merge(demo.id, { key: `device:${connection.id}`, label: "Apple Watch", kind: "device" }, ds);
-  const analysis = analyze(ds, {});
+  // Demo: altı hafta önce girilmiş tam kan paneli (PhenoAge + lipid, D vitamini)
+  health.addLab(demo.id, {
+    date: new Date(Date.now() - 42 * 86400000).toISOString().slice(0, 10),
+    note: "Yıllık check-up",
+    values: normalizeLabValues({
+      albumin: { value: 4.4, unit: "g/dL" }, creatinine: { value: 0.95, unit: "mg/dL" }, glucose: { value: 97, unit: "mg/dL" },
+      crp: { value: 1.8, unit: "mg/L" }, lymphocytePct: { value: 30 }, mcv: { value: 90 }, rdw: { value: 13.2 }, alp: { value: 64 }, wbc: { value: 5.6 },
+      hba1c: { value: 5.3 }, totalChol: { value: 238 }, ldl: { value: 163 }, hdl: { value: 52 }, triglycerides: { value: 98 },
+      hemoglobin: { value: 15.1 }, ferritin: { value: 96 }, vitaminD: { value: 17 }, b12: { value: 410 }, tsh: { value: 1.9 },
+    }),
+  });
+  const analysis = analyze(health.combined(demo.id), {});
   const plan = [["sleep", 9], ["heart", 6], ["recovery", 3], ["age", 1]];
   for (const [type, daysAgo] of plan) {
     const r = render(analysis, { type, variant: 0 });

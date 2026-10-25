@@ -24,6 +24,7 @@ const SOURCES = {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+const tr = (v, d = 1) => Number(v).toLocaleString("tr-TR", { maximumFractionDigits: d });
 const yearsFromRR = (rr) => Math.log(rr) / GOMPERTZ_RATE;
 
 // --- PhenoAge --------------------------------------------------------------------------------
@@ -111,7 +112,7 @@ function lifestyleAge(m, age, sex) {
     const median = vo2Median(age, sex);
     const mets = (m.vo2 - median) / 3.5;
     add("vo2", "Kondisyon (VO₂ maks)", 0.87 ** mets,
-      `${round(m.vo2)} ml/kg/dk; yaşın ve cinsiyetin için ortanca ${median} (FRIEND). Fark ${round(mets)} MET.`, "kodama");
+      `${tr(m.vo2)} ml/kg/dk; yaşın ve cinsiyetin için ortanca ${tr(median)} (FRIEND). Fark ${tr(mets)} MET.`, "kodama");
   }
   if (m.rhr != null) {
     const rhr = clamp(m.rhr, 45, 110);
@@ -121,7 +122,7 @@ function lifestyleAge(m, age, sex) {
     add("steps", "Günlük adım", stepsRR(m.steps, age), `Günde ortalama ${Math.round(m.steps).toLocaleString("tr-TR")} adım; referans ~7.800 adım.`, "paluch");
   }
   if (m.sleepH != null) {
-    add("sleep", "Uyku süresi", sleepRR(m.sleepH), `Gecede ortalama ${round(m.sleepH)} saat; referans 7-8 saat.`, "cappuccio");
+    add("sleep", "Uyku süresi", sleepRR(m.sleepH), `Gecede ortalama ${tr(m.sleepH)} saat; referans 7-8 saat.`, "cappuccio");
   }
   if (m.sbp != null) {
     add("sbp", "Sistolik tansiyon", m.sbp > 120 ? (1 / 0.87) ** ((m.sbp - 120) / 10) : 1,

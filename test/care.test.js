@@ -6,11 +6,17 @@ const { setup } = require("./helpers");
 const { DEMO, DEMO_DIETITIAN } = require("../server/server");
 const { TOOLS } = require("../server/lib/nutrition");
 
+const SAMPLE = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "samples", "ornek-apple-health.xml"));
+async function importSample(call) {
+  const r = await call("/api/health/import?filename=export.xml", { method: "POST", body: SAMPLE, headers: { "Content-Type": "application/octet-stream" } });
+  assert.equal(r.status, 201);
+}
 const login = (call, email, password = "x") => call("/api/login", { method: "POST", json: { email, password } });
 
 test("Kan tahlili girilir, birim dönüştürülür, tam panelde biyolojik yaş PhenoAge'e geçer", async (t) => {
   const { call } = await setup(t);
-  await login(call, DEMO.email, DEMO.password);
+  await login(call, "kan@ornek.com");
+  await importSample(call);
   const before = await call("/api/summary");
   assert.equal(before.data.bioAge.method, "lifestyle");
   assert.ok(before.data.bioAge.factors.every((f) => f.source));
@@ -34,7 +40,7 @@ test("Kan tahlili girilir, birim dönüştürülür, tam panelde biyolojik yaş 
   assert.equal(after.data.bioAge.method, "phenoage");
   assert.equal(after.data.bioAge.phenoAge.date, date);
   const ids = after.data.findings.map((f) => f.id);
-  assert.ok(ids.includes("prediabetes") && ids.includes("lipids"), ids.join(","));
+  assert.ok(ids.includes("prediabetes") && ids.includes("lipids") && ids.includes("bp-elevated"), ids.join(","));
   assert.ok(after.data.series.weeks.length > 4, "grafik serileri gelir");
 
   const del = await call(`/api/labs/${labs.data.labs[0].id}`, { method: "DELETE" });
@@ -158,8 +164,7 @@ test("Beslenme koçu: Pro gerekir, verileri araçlarla okur, randevu önerir, ku
   t.after(() => { delete process.env.BILLING_TEST_MODE; });
   const bought = await call("/api/billing/checkout", { method: "POST" });
   assert.equal(bought.data.user.pro, true);
-  const xml = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "samples", "ornek-apple-health.xml"));
-  assert.equal((await call("/api/health/import?filename=export.xml", { method: "POST", body: xml, headers: { "Content-Type": "application/octet-stream" } })).status, 201);
+  await importSample(call);
 
   const r = await call("/api/nutrition/chat", { method: "POST", json: { text: "Kolesterolüm için ne yemeliyim?" } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -204,6 +209,8 @@ test("Beslenme koçu: API anahtarı yoksa kapalı olduğunu söyler; demo hesab�
   await login(call, DEMO.email, DEMO.password);
   const s = await call("/api/nutrition");
   assert.equal(s.data.enabled, false);
+  const sum = (await call("/api/summary")).data;
+  assert.equal(sum.bioAge.method, "phenoage", "demo hesabında örnek kan paneli var");
   assert.equal(s.data.pro, true);
   const r = await call("/api/nutrition/chat", { method: "POST", json: { text: "Merhaba" } });
   assert.equal(r.status, 400);

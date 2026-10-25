@@ -48,6 +48,7 @@
       const [data, health] = await Promise.all([api("/api/dashboard"), api("/api/health")]);
       Object.assign(state, { user: data.user, stats: data.stats, cards: data.cards, health });
       renderUser();
+      document.dispatchEvent(new CustomEvent("bk:user", { detail: data.user }));
       renderStats();
       renderGrids();
       renderHealth();
@@ -80,10 +81,13 @@
 
   function renderStats(bump = false) {
     const s = state.stats;
-    if (s.bioAge) {
-      const d = Math.round(s.bioAge.delta);
-      setStat("bioAge", `${nf(Math.round(s.bioAge.value))}<small>yaş</small>`,
-        d === 0 ? "Takvim yaşınla aynı" : `<span class="${d < 0 ? "up" : "down"}">${d < 0 ? "▼" : "▲"} ${Math.abs(d)} yıl</span> takvim yaşına göre`);
+    if (!s) return;
+    // Canlı özet (care.js) geldiyse biyolojik yaş kartlardan değil hesaptaki güncel veriden gösterilir
+    const bio = state.summary && !state.summary.empty ? state.summary.bioAge : s.bioAge;
+    if (bio) {
+      const d = Math.round(bio.delta);
+      setStat("bioAge", `${nf(bio.value, Number.isInteger(bio.value) ? 0 : 1)}<small>yaş</small>`,
+        `${d === 0 ? "Takvim yaşınla aynı" : `<span class="${d < 0 ? "up" : "down"}">${d < 0 ? "▼" : "▲"} ${Math.abs(d)} yıl</span> takvim yaşına göre`}${bio.method ? ` · ${bio.method === "phenoage" ? "kan (PhenoAge)" : "saat verisi"}` : ""}`);
     } else setStat("bioAge", "—", "İlk kartınla hesaplanır");
     if (s.rhr) {
       const c = s.rhr.change;
@@ -541,8 +545,8 @@
   });
 
   // ---------- Sekmeler ----------
-  const VIEWS = ["overview", "cards", "devices"];
-  const HASH = { overview: "", cards: "#kartlar", devices: "#cihazlar" };
+  const VIEWS = ["overview", "health", "nutrition", "cards", "devices"];
+  const HASH = { overview: "", health: "#saglik", nutrition: "#beslenme", cards: "#kartlar", devices: "#cihazlar" };
   function showView(view, { push = true } = {}) {
     state.view = view;
     VIEWS.forEach((v) => { $(`#view-${v}`).hidden = v !== view; });
@@ -553,6 +557,7 @@
     });
     if (push) history.replaceState(null, "", `/panel${HASH[view]}`);
     window.scrollTo({ top: 0, behavior: "instant" });
+    document.dispatchEvent(new CustomEvent("bk:view", { detail: view }));
   }
   $$("[data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
   $(".tabs").addEventListener("keydown", (e) => {
@@ -1111,8 +1116,11 @@
     }
   }
 
+  // Sağlık / beslenme ekranları (care.js) aynı yardımcıları kullanır
+  window.Biyokart = { api, toast, esc, icon, nf, fmtDate, state, showView, renderStats };
+
   // ---------- Başlat ----------
-  const viewFromHash = () => ({ "#kartlar": "cards", "#cihazlar": "devices" }[location.hash] || "overview");
+  const viewFromHash = () => ({ "#saglik": "health", "#beslenme": "nutrition", "#kartlar": "cards", "#cihazlar": "devices" }[location.hash] || "overview");
   showView(viewFromHash(), { push: false });
   window.addEventListener("hashchange", () => {
     if (location.hash === "#yeni") openTool();

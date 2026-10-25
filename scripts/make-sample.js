@@ -1,7 +1,8 @@
 "use strict";
 
 // samples/ornek-apple-health.xml dosyasını üretir: 120 günlük, gerçekçi
-// Apple Sağlık dışa aktarımı (nabız, dinlenik nabız, HRV, VO₂ maks, adım, uyku evreleri).
+// Apple Sağlık dışa aktarımı (nabız, dinlenik nabız, HRV, VO₂ maks, adım, uyku evreleri,
+// gece oksijen satürasyonu, solunum hızı ve haftada üç kez tansiyon ölçümü).
 // Çalıştır: node scripts/make-sample.js
 
 const fs = require("node:fs");
@@ -55,6 +56,21 @@ for (let i = DAYS - 1; i >= 0; i--) {
   if (day.getUTCDay() === 2) {
     const t = new Date(day.getTime() + 19 * 3600000);
     rec("HKQuantityTypeIdentifierVO2Max", WATCH, "mL/min·kg", t, t, (44 + 3.2 * p + gauss() * 0.4).toFixed(2));
+  }
+
+  // Gece SpO2 (oran olarak) ve solunum hızı
+  for (const h of [1, 3, 5]) {
+    const t = new Date(day.getTime() + h * 3600000 + 600000);
+    rec("HKQuantityTypeIdentifierOxygenSaturation", WATCH, "%", t, t, Math.min(1, 0.965 + gauss() * 0.008).toFixed(3));
+    rec("HKQuantityTypeIdentifierRespiratoryRate", WATCH, "count/min", t, t, (14.2 + gauss() * 0.6).toFixed(1));
+  }
+
+  // Tansiyon: Pzt/Çar/Cmt sabah, bağlı tansiyon aleti (hafif yüksek, zamanla iniyor)
+  if ([1, 3, 6].includes(day.getUTCDay())) {
+    const t = new Date(day.getTime() + 8 * 3600000);
+    const cuff = 'sourceName="Omron Connect" sourceVersion="7.0"';
+    rec("HKQuantityTypeIdentifierBloodPressureSystolic", cuff, "mmHg", t, t, Math.round(131 - 6 * p + gauss() * 4));
+    rec("HKQuantityTypeIdentifierBloodPressureDiastolic", cuff, "mmHg", t, t, Math.round(83 - 3 * p + gauss() * 3));
   }
 
   // Adımlar: saat ve telefon ayrı ayrı (çift sayım filtrelenmeli)
