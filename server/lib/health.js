@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const MAX_DAYS = 730;
-const METRICS = ["hr", "hrMin", "rhr", "hrv", "vo2", "steps", "energy"];
+const METRICS = ["hr", "hrMin", "rhr", "hrv", "vo2", "steps", "energy", "spo2", "spo2Min", "resp", "sbp", "dbp"];
 const KIND_RANK = { file: 0, sample: 0, device: 1 };
 
 class HealthStore {
@@ -25,7 +25,7 @@ class HealthStore {
 
   load(userId) {
     if (this.cache.has(userId)) return this.cache.get(userId);
-    let data = { profile: {}, sources: {}, manual: {} };
+    let data = { profile: {}, sources: {}, manual: {}, labs: {} };
     try { data = { ...data, ...JSON.parse(fs.readFileSync(this.file(userId), "utf8")) }; } catch { /* ilk kez */ }
     this.cache.set(userId, data);
     return data;
@@ -88,9 +88,13 @@ class HealthStore {
     const merged = new Map();
     const dayCount = new Map();
     const put = (date, d, label) => {
-      const cur = merged.get(date) || { date, hr: null, hrMin: null, rhr: null, hrv: null, vo2: null, steps: null, energy: null, sleep: null };
+      const cur = merged.get(date) || { date, ...Object.fromEntries(METRICS.map((k) => [k, null])), sleep: null, events: null };
       for (const m of METRICS) if (d[m] != null) cur[m] = d[m];
       if (d.sleep) cur.sleep = d.sleep;
+      if (d.events) {
+        cur.events = { ...(cur.events || {}) };
+        for (const [k, n] of Object.entries(d.events)) cur.events[k] = Math.max(cur.events[k] || 0, n);
+      }
       merged.set(date, cur);
       if (label) dayCount.set(label, (dayCount.get(label) || 0) + 1);
     };
@@ -99,6 +103,7 @@ class HealthStore {
     const sourceName = [...dayCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || (Object.keys(h.manual).length ? "Elle girildi" : "Hesabındaki veri");
     return {
       profile: { ...h.profile },
+      labs: Object.values(h.labs || {}),
       sourceName,
       records: sources.reduce((a, s) => a + s.records, 0) + Object.keys(h.manual).length,
       days: [...merged.values()].sort((a, b) => a.date.localeCompare(b.date)),
@@ -123,6 +128,28 @@ class HealthStore {
     };
   }
 
+  // --- Kan testleri ---------------------------------------------------------------------
+  addLab(userId, { date, values, note }) {
+    const h = this.load(userId);
+    h.labs ||= {};
+    const id = require("node:crypto").randomUUID();
+    h.labs[id] = { id, date, values, note: note || null, createdAt: new Date().toISOString() };
+    this.persist(userId);
+    return h.labs[id];
+  }
+
+  deleteLab(userId, id) {
+    const h = this.load(userId);
+    if (!h.labs || !h.labs[id]) return false;
+    delete h.labs[id];
+    this.persist(userId);
+    return true;
+  }
+
+  listLabs(userId) {
+    return Object.values(this.load(userId).labs || {}).sort((a, b) => b.date.localeCompare(a.date));
+  }
+
   /** Ham veri görünümü için son günlerin tablo halinde metni */
   preview(userId, n = 30) {
     const ds = this.combined(userId);
@@ -134,7 +161,7 @@ class HealthStore {
 }
 
 function manualToDay(m) {
-  const day = { rhr: m.rhr ?? null, hrv: m.hrv ?? null, vo2: m.vo2 ?? null, steps: m.steps ?? null };
+  const day = { rhr: m.rhr ?? null, hrv: m.hrv ?? null, vo2: m.vo2 ?? null, steps: m.steps ?? null, sbp: m.sbp ?? null, dbp: m.dbp ?? null, spo2: m.spo2 ?? null };
   if (m.sleepHours != null) {
     const total = m.sleepHours * 60;
     const deep = m.deepMin || 0;

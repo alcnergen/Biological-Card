@@ -14,6 +14,10 @@ const { Jobs } = require("./lib/jobs");
 const { createIngestor, ingestManual, UserError, toNumber } = require("./lib/ingest");
 const { analyze } = require("./lib/analyze");
 const { render, TYPES, THEMES } = require("./lib/render");
+const { LAB_CATALOG, normalizeLabValues, flag } = require("./lib/labs");
+const { SOURCES } = require("./lib/science");
+const { Appointments } = require("./lib/appointments");
+const { NutritionCoach } = require("./lib/nutrition");
 
 const ROOT = path.resolve(__dirname, "..");
 const SAMPLE_FILE = path.join(ROOT, "samples", "ornek-apple-health.xml");
@@ -21,6 +25,8 @@ const SESSION_COOKIE = "bk_session";
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000;
 const MAX_UPLOAD = 1024 * 1024 * 1024; // 1 GB
 const DEMO = { email: "demo@biyokart.app", password: "biyokart123", name: "Demo Kullanıcı" };
+const DEMO_DIETITIAN = { email: "diyetisyen@biyokart.app", password: "biyokart123", name: "Dyt. Elif Demir" };
+const PRO_PRICE_TRY = 149;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -168,6 +174,7 @@ function validDate(v) {
 const MANUAL_FIELDS = {
   rhr: [30, 120, "Dinlenik nabız"], hrv: [5, 250, "HRV"], vo2: [10, 90, "VO₂ maks"],
   sleepHours: [0, 16, "Uyku"], deepMin: [0, 600, "Derin uyku"], remMin: [0, 600, "REM"], steps: [0, 100000, "Adım"],
+  sbp: [60, 260, "Büyük tansiyon"], dbp: [30, 160, "Küçük tansiyon"], spo2: [70, 100, "Kan oksijeni"],
 };
 function cleanManual(m) {
   const out = {};
@@ -204,7 +211,11 @@ function sourceFromName(name, format) {
   return format === "json" ? "JSON verisi" : "CSV verisi";
 }
 
-const publicUser = (u) => ({ id: u.id, email: u.email || null, name: u.name, createdAt: u.createdAt, anonymous: Boolean(u.anonymous) });
+const isPro = (u) => u.plan === "pro" && (!u.proUntil || Date.parse(u.proUntil) > Date.now());
+const publicUser = (u) => ({
+  id: u.id, email: u.email || null, name: u.name, createdAt: u.createdAt, anonymous: Boolean(u.anonymous),
+  role: u.role || "client", pro: isPro(u), proUntil: u.proUntil || null,
+});
 const publicConnection = (c) => ({
   id: c.id, kind: c.kind, label: c.label, createdAt: c.createdAt, lastSyncAt: c.lastSyncAt || null, records: c.records || 0,
   lastSource: c.lastSource || null, tokenHint: c.tokenHint, deviceName: c.deviceName || null, appVersion: c.appVersion || null,
@@ -256,13 +267,94 @@ function dashboardStats(cards) {
 
 // --- uygulama ------------------------------------------------------------------------
 
-function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
+function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic = null } = {}) {
   const store = new Store(dataDir);
   const health = new HealthStore(dataDir);
+  const appointments = new Appointments(store);
+  const coach = new NutritionCoach({ dataDir, client: anthropic });
   const jobs = new Jobs({ pace });
   const loginAttempts = new Map();
 
   seedDemo(store, health);
+  seedDietitian(store, appointments);
+
+  // Hesaptaki birleşik veriden canlı özet (uygulamanın "Bugün" ekranı, panel ve beslenme koçu)
+  function buildSummary(user) {
+    const ds = health.combined(user.id);
+    if (!ds.days.length) return { empty: true };
+    let a;
+    try { a = analyze(ds, {}); } catch (err) {
+      if (err instanceof UserError) return { empty: true, message: err.message };
+      throw err;
+    }
+    return {
+      empty: false,
+      source: a.source,
+      period: a.period,
+      profile: { age: a.profile.age, sex: a.profile.sex, sexLabel: a.profile.sexLabel, ageKnown: a.profile.ageKnown },
+      bioAge: {
+        value: a.bioAge.value, delta: a.bioAge.delta, method: a.bioAge.method, methodLabel: a.bioAge.methodLabel,
+        factors: a.bioAge.factors, phenoAge: a.bioAge.phenoAge, lifestyle: a.bioAge.lifestyle, phenoMissing: a.bioAge.phenoMissing,
+      },
+      metrics: a.metrics,
+      trend: a.trend,
+      heart: { level: a.heart.level, vo2Median: a.heart.vo2Median },
+      recovery: a.recovery ? { score: a.recovery.score, label: a.recovery.label } : null,
+      sleep: a.sleep ? { score: a.sleep.score, avgH: a.sleep.avgH, lastNightMin: a.sleep.lastNight.total } : null,
+      findings: a.findings,
+      series: a.series,
+      insights: a.insights,
+      sources: SOURCES,
+    };
+  }
+
+  function labsView(user) {
+    return health.listLabs(user.id).map((l) => ({
+      ...l, flags: Object.fromEntries(Object.entries(l.values).map(([k, v]) => [k, flag(k, v)])),
+    }));
+  }
+
+  // Beslenme koçunun araçları: yalnızca bu kullanıcının verisine erişir
+  function coachTools(user) {
+    return {
+      summary: () => {
+        const s = buildSummary(user);
+        if (s.empty) return { empty: true, message: "Kullanıcının henüz saat verisi yok." };
+        const { sources, findings, ...rest } = s;
+        return rest;
+      },
+      labs: () => {
+        const catalog = Object.fromEntries(LAB_CATALOG.map((m) => [m.key, m]));
+        const latest = {};
+        for (const lab of health.listLabs(user.id)) {
+          for (const [k, v] of Object.entries(lab.values)) {
+            if (!latest[k]) latest[k] = { label: catalog[k]?.label || k, value: v, unit: catalog[k]?.unit, referenceRange: catalog[k]?.range, status: flag(k, v), date: lab.date };
+          }
+        }
+        return Object.keys(latest).length ? { results: latest } : { empty: true, message: "Kullanıcı henüz kan tahlili girmedi." };
+      },
+      findings: () => {
+        const s = buildSummary(user);
+        return s.empty ? { findings: [] } : { findings: s.findings.map(({ id, severity, area, title, detail, source }) => ({ id, severity, area, title, detail, source })) };
+      },
+      slots: (daysAhead) => ({
+        now: new Date().toISOString(),
+        timezone: "Europe/Istanbul (UTC+3)",
+        experts: appointments.listExperts().map((e) => ({ ...e, slots: appointments.slots(e.id, { days: daysAhead }).slice(0, 16) })),
+      }),
+      propose: (expertId, start, reason) => {
+        const e = appointments.getExpert(expertId);
+        if (!e) throw new UserError("Uzman bulunamadı.");
+        const iso = new Date(start).toISOString();
+        if (!appointments.slots(expertId).includes(iso)) throw new UserError("Bu saat uygun değil; list_dietitian_slots'tan güncel bir saat seç.");
+        return {
+          ok: true,
+          message: "Öneri kullanıcıya onay butonuyla gösterildi. Kullanıcı onaylarsa randevu kesinleşir.",
+          proposal: { id: crypto.randomUUID(), expertId, expertName: e.name, start: iso, sessionMinutes: e.sessionMinutes, priceTRY: e.priceTRY, reason: reason.slice(0, 300) },
+        };
+      },
+    };
+  }
 
   const healthView = (user) => ({
     ...health.summary(user.id),
@@ -387,7 +479,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     }
 
     // Uygulama içindeki "Bugün" ve "Kartlar" ekranları: panelin uçları cihaz anahtarıyla kullanılır
-    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs)(\/.*)?)$/);
+    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs|labs|experts|appointments|nutrition|billing)(\/.*)?)$/);
     if (shared) {
       const inner = new URL(url);
       inner.pathname = `/api/${shared[1]}`;
@@ -490,28 +582,99 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
       return send(res, 200, { user: publicUser(user), stats: dashboardStats(cards), cards });
     }
 
-    // Hesaptaki birleşik veriden canlı özet (uygulamanın "Bugün" ekranı)
-    if (m === "GET" && parts[0] === "summary") {
-      const ds = health.combined(user.id);
-      if (!ds.days.length) return send(res, 200, { empty: true });
-      let a;
-      try { a = analyze(ds, {}); } catch (err) {
-        if (err instanceof UserError) return send(res, 200, { empty: true, message: err.message });
-        throw err;
+    // Hesaptaki birleşik veriden canlı özet
+    if (m === "GET" && parts[0] === "summary") return send(res, 200, buildSummary(user));
+
+    // --- Kan testleri ---
+    if (parts[0] === "labs") {
+      if (m === "GET" && !parts[1]) return send(res, 200, { catalog: LAB_CATALOG, labs: labsView(user) });
+      if (m === "POST" && !parts[1]) {
+        const body = await readJson(req);
+        const date = validDate(body.date);
+        if (!date) return fail(res, 400, "Tahlil tarihini seç (bugün ya da geçmiş).");
+        const lab = health.addLab(user.id, { date, values: normalizeLabValues(body.values), note: cleanText(body.note, 200) });
+        return send(res, 201, { lab });
       }
-      return send(res, 200, {
-        empty: false,
-        source: a.source,
-        period: a.period,
-        profile: { age: a.profile.age, sexLabel: a.profile.sexLabel, ageKnown: a.profile.ageKnown },
-        bioAge: { value: a.bioAge.value, delta: a.bioAge.delta, factors: a.bioAge.factors },
-        metrics: a.metrics,
-        trend: a.trend,
-        heart: { level: a.heart.level },
-        recovery: a.recovery ? { score: a.recovery.score, label: a.recovery.label } : null,
-        sleep: a.sleep ? { score: a.sleep.score, avgH: a.sleep.avgH, lastNightMin: a.sleep.lastNight.total } : null,
-        insights: a.insights,
-      });
+      if (m === "DELETE" && parts[1]) {
+        if (!health.deleteLab(user.id, parts[1])) return fail(res, 404, "Tahlil bulunamadı.");
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // --- Üyelik (Pro) ---
+    if (parts[0] === "billing") {
+      if (m === "GET") return send(res, 200, { pro: isPro(user), proUntil: user.proUntil || null, priceTRY: PRO_PRICE_TRY, testMode: process.env.BILLING_TEST_MODE === "1" });
+      if (m === "POST" && parts[1] === "checkout") {
+        // Gerçek ödeme sağlayıcısı (iyzico/Stripe, mobilde App Store/Google Play) bağlanana kadar
+        // yalnızca test modunda 30 günlük deneme verilir
+        if (process.env.BILLING_TEST_MODE !== "1") return fail(res, 501, "Ödeme altyapısı henüz bağlanmadı.");
+        user.plan = "pro";
+        user.proUntil = new Date(Date.now() + 30 * 86400000).toISOString();
+        store.save();
+        return send(res, 200, { user: publicUser(user) });
+      }
+    }
+
+    // --- Diyetisyen randevuları (danışan) ---
+    if (parts[0] === "experts") {
+      if (m === "GET" && !parts[1]) return send(res, 200, { experts: appointments.listExperts() });
+      if (m === "GET" && parts[2] === "slots") return send(res, 200, { slots: appointments.slots(parts[1]) });
+    }
+    if (parts[0] === "appointments") {
+      if (m === "GET" && !parts[1]) return send(res, 200, { appointments: appointments.forUser(user.id) });
+      if (m === "POST" && !parts[1]) {
+        const body = await readJson(req);
+        const a = appointments.book(user, { expertId: String(body.expertId || ""), start: String(body.start || ""), note: body.note, shareData: body.shareData === true });
+        return send(res, 201, { appointment: a });
+      }
+      if (m === "POST" && parts[2] === "cancel") return send(res, 200, { appointment: appointments.cancel(user.id, parts[1]) });
+      if (m === "GET" && parts[2] === "ics") {
+        const a = appointments.forUser(user.id).find((x) => x.id === parts[1]) || (user.role === "dietitian" ? appointments.forExpert(user.id).find((x) => x.id === parts[1]) : null);
+        if (!a) return fail(res, 404, "Randevu bulunamadı.");
+        return send(res, 200, appointments.ics(a), { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="biyokart-randevu.ics"` });
+      }
+    }
+
+    // --- Diyetisyen paneli ---
+    if (parts[0] === "expert") {
+      if (user.role !== "dietitian") return fail(res, 403, "Bu alan yalnızca diyetisyenler içindir.");
+      if (parts[1] === "me") {
+        if (m === "GET") return send(res, 200, { expert: appointments.getExpert(user.id) });
+        if (m === "PUT") return send(res, 200, { expert: appointments.upsertExpert(user.id, await readJson(req)) });
+      }
+      if (m === "GET" && parts[1] === "appointments") return send(res, 200, { appointments: appointments.forExpert(user.id) });
+      if (m === "PUT" && parts[1] === "appointments" && parts[3] === "notes") {
+        const body = await readJson(req);
+        return send(res, 200, { appointment: appointments.setExpertNotes(user.id, parts[2], body.notes) });
+      }
+      if (m === "GET" && parts[1] === "clients" && parts[2]) {
+        // Yalnızca danışan randevu alırken veri paylaşımına açıkça onay verdiyse
+        if (!appointments.canView(user.id, parts[2])) return fail(res, 403, "Bu danışan verisini paylaşmaya onay vermedi.");
+        const client = store.getUser(parts[2]);
+        if (!client) return fail(res, 404, "Danışan bulunamadı.");
+        return send(res, 200, { client: { id: client.id, name: client.name, email: client.email || null }, summary: buildSummary(client), labs: labsView(client) });
+      }
+    }
+
+    // --- Beslenme koçu (Pro) ---
+    if (parts[0] === "nutrition") {
+      if (m === "GET" && !parts[1]) {
+        return send(res, 200, { enabled: coach.enabled, pro: isPro(user), conversations: isPro(user) ? coach.list(user.id) : [] });
+      }
+      if (!isPro(user)) return fail(res, 402, "Beslenme koçu Biyokart Pro üyeliğine dahildir.");
+      if (m === "GET" && parts[1]) return send(res, 200, { conversation: coach.get(user.id, parts[1]) });
+      if (m === "DELETE" && parts[1]) return send(res, 200, { ok: coach.remove(user.id, parts[1]) });
+      if (m === "POST" && parts[1] === "chat") {
+        const body = await readJson(req, 32 * 1024);
+        try {
+          return send(res, 200, await coach.chat(user.id, { conversationId: body.conversationId || null, text: body.text }, coachTools(user)));
+        } catch (err) {
+          if (err instanceof UserError) throw err;
+          console.error("Beslenme koçu hatası:", err);
+          const status = err && err.status;
+          return fail(res, status === 429 ? 429 : 502, status === 429 ? "Koç şu an çok yoğun, biraz sonra tekrar dene." : "Koça şu an ulaşılamıyor, biraz sonra tekrar dene.");
+        }
+      }
     }
 
     if (m === "GET" && parts[0] === "glance") {
@@ -806,6 +969,23 @@ function seedDemo(store, health) {
   store.save();
 }
 
+// Demo diyetisyen hesabı (gerçek uzmanlar scripts/add-expert.js ile eklenir)
+function seedDietitian(store, appointments) {
+  const demo = store.findUser(DEMO.email);
+  if (demo && !demo.plan) { demo.plan = "pro"; store.save(); }
+  let u = store.findUser(DEMO_DIETITIAN.email);
+  // Gerçek bir diyetisyen eklendiyse demo uzman yeniden oluşturulmaz
+  if (!u && Object.keys(store.db.experts || {}).length) return;
+  if (!u) u = store.createUser({ email: DEMO_DIETITIAN.email, name: DEMO_DIETITIAN.name, role: "dietitian", ...hashPassword(DEMO_DIETITIAN.password) });
+  if (!appointments.getExpert(u.id)) {
+    appointments.upsertExpert(u.id, {
+      name: DEMO_DIETITIAN.name, title: "Diyetisyen · Klinik beslenme",
+      bio: "Kan şekeri, kolesterol ve kilo yönetiminde kişiye özel beslenme planları. Biyokart verilerinle hazırlanmış görüşme.",
+      sessionMinutes: 45, priceTRY: 1200,
+    });
+  }
+}
+
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   const pace = process.env.GEN_PACE == null ? 1 : Number(process.env.GEN_PACE);
@@ -819,4 +999,4 @@ if (require.main === module) {
   process.on("SIGTERM", shutdown);
 }
 
-module.exports = { createServer, DEMO };
+module.exports = { createServer, DEMO, DEMO_DIETITIAN, hashPassword };

@@ -157,7 +157,8 @@ function ageCard(a, t, variant) {
   }
   const m = a.metrics;
   body += stats([["VO₂ maks", nf(m.vo2, 1), "ml/kg"], ["Dinlenik nabız", nf(m.rhr), "bpm"], ["HRV", nf(m.hrv), "ms"]], t.glow);
-  return frame(t, { tag: TYPES.age.tag, title, sub: sub(a), body });
+  const tag = b.method === "phenoage" ? "BİYOLOJİK YAŞ · KAN (PHENOAGE)" : "BİYOLOJİK YAŞ · SAAT VERİSİ";
+  return frame(t, { tag, title, sub: sub(a), body });
 }
 
 function heartCard(a, t, variant) {

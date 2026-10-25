@@ -15,7 +15,16 @@ const APPLE_TYPES = {
   HKQuantityTypeIdentifierStepCount: "steps",
   HKQuantityTypeIdentifierActiveEnergyBurned: "energy",
   HKCategoryTypeIdentifierSleepAnalysis: "sleep",
+  HKQuantityTypeIdentifierOxygenSaturation: "spo2",
+  HKQuantityTypeIdentifierRespiratoryRate: "resp",
+  HKQuantityTypeIdentifierBloodPressureSystolic: "sbp",
+  HKQuantityTypeIdentifierBloodPressureDiastolic: "dbp",
+  HKCategoryTypeIdentifierIrregularHeartRhythmEvent: "afib",
+  HKCategoryTypeIdentifierLowHeartRateEvent: "lowHr",
+  HKCategoryTypeIdentifierHighHeartRateEvent: "highHr",
 };
+const EVENT_METRICS = ["afib", "lowHr", "highHr"];
+const AVG_METRICS = ["rhr", "hrv", "vo2", "hr", "spo2", "resp", "sbp", "dbp"];
 
 const SLEEP_STAGES = {
   HKCategoryValueSleepAnalysisAsleepDeep: "deep",
@@ -40,6 +49,14 @@ const COLUMN_ALIASES = {
   deepMin: ["deep_sleep_min", "deep_min", "deep", "derin_uyku_dk", "deepmin"],
   remMin: ["rem_sleep_min", "rem_min", "rem", "rem_dk", "remmin"],
   awakeMin: ["awake_min", "awake", "uyanik_dk"],
+  spo2: ["spo2", "oxygen_saturation", "blood_oxygen", "spo2_avg", "oksijen"],
+  spo2Min: ["spo2_min", "min_spo2"],
+  resp: ["respiratory_rate", "resp_rate", "resp", "solunum"],
+  sbp: ["systolic", "sbp", "sistolik", "bp_systolic", "buyuk_tansiyon"],
+  dbp: ["diastolic", "dbp", "diyastolik", "bp_diastolic", "kucuk_tansiyon"],
+  afib: ["afib_events", "irregular_rhythm_events", "afib"],
+  lowHr: ["low_hr_events", "low_heart_rate_events"],
+  highHr: ["high_hr_events", "high_heart_rate_events"],
 };
 const ALIAS_LOOKUP = new Map();
 for (const [key, names] of Object.entries(COLUMN_ALIASES)) names.forEach((n) => ALIAS_LOOKUP.set(n, key));
@@ -83,7 +100,7 @@ class Collector {
   day(date) {
     let d = this.days.get(date);
     if (!d) {
-      d = { avg: {}, hrMin: null, sums: { steps: new Map(), energy: new Map() }, sleep: new Map() };
+      d = { avg: {}, hrMin: null, mins: {}, counts: {}, sums: { steps: new Map(), energy: new Map() }, sleep: new Map() };
       this.days.set(date, d);
     }
     return d;
@@ -107,6 +124,17 @@ class Collector {
     a[0] += value;
     a[1] += 1;
     if (metric === "hr" && (d.hrMin == null || value < d.hrMin)) d.hrMin = value;
+    if (metric === "spo2" && (d.mins.spo2 == null || value < d.mins.spo2)) d.mins.spo2 = value;
+  }
+
+  noteMin(metric, date, value) {
+    const d = this.day(date);
+    if (d.mins[metric] == null || value < d.mins[metric]) d.mins[metric] = value;
+  }
+
+  addEvent(metric, date, n = 1) {
+    const d = this.day(date);
+    d.counts[metric] = (d.counts[metric] || 0) + n;
   }
 
   noteHrMin(date, value) {
@@ -130,9 +158,20 @@ class Collector {
   addWide(date, row) {
     if (!date) return;
     let used = false;
-    for (const metric of ["rhr", "hrv", "vo2", "hr"]) {
-      const v = toNumber(row[metric]);
+    for (const metric of AVG_METRICS) {
+      let v = toNumber(row[metric]);
+      if (metric === "spo2" && v != null && v <= 1) v *= 100;
       if (v != null && v > 0) { this.addAvg(metric, date, v); used = true; }
+    }
+    let spo2Min = toNumber(row.spo2Min);
+    if (spo2Min != null && spo2Min > 0) {
+      if (spo2Min <= 1) spo2Min *= 100;
+      this.noteMin("spo2", date, spo2Min);
+      used = true;
+    }
+    for (const metric of EVENT_METRICS) {
+      const n = toNumber(row[metric]);
+      if (n != null && n > 0) { this.addEvent(metric, date, n); used = true; }
     }
     for (const metric of ["steps", "energy"]) {
       const v = toNumber(row[metric]);
@@ -170,6 +209,12 @@ class Collector {
         hr: avg("hr"),
         hrMin: d.hrMin,
         n: d.n || 0,
+        spo2: avg("spo2"),
+        spo2Min: d.mins.spo2 ?? null,
+        resp: avg("resp"),
+        sbp: avg("sbp"),
+        dbp: avg("dbp"),
+        events: Object.keys(d.counts).length ? { ...d.counts } : null,
         rhr: avg("rhr"),
         hrv: avg("hrv"),
         vo2: avg("vo2"),
@@ -200,7 +245,11 @@ function handleAppleTag(col, tag, attrText) {
   if (!metric) return;
   const source = a.sourceName || "Apple Sağlık";
   let date;
-  if (metric === "sleep") {
+  if (EVENT_METRICS.includes(metric)) {
+    date = toDateKey(a.startDate);
+    if (!date) return;
+    col.addEvent(metric, date);
+  } else if (metric === "sleep") {
     const stage = SLEEP_STAGES[a.value];
     if (!stage) return;
     const start = parseAppleDate(a.startDate);
@@ -210,9 +259,10 @@ function handleAppleTag(col, tag, attrText) {
     if (!date || !(minutes > 0) || minutes > 24 * 60) return;
     col.addSleep(date, stage, minutes, source);
   } else {
-    const value = toNumber(a.value);
+    let value = toNumber(a.value);
     date = toDateKey(a.startDate);
     if (value == null || !date) return;
+    if (metric === "spo2" && value <= 1) value *= 100; // Apple oranı 0-1 arasında yazar
     if (metric === "steps" || metric === "energy") col.addSum(metric, date, value, source);
     else col.addAvg(metric, date, value);
   }
@@ -354,6 +404,9 @@ const HAE_METRICS = {
   active_energy: "energy",
   heart_rate: "hr",
   sleep_analysis: "sleep",
+  blood_oxygen_saturation: "spo2",
+  respiratory_rate: "resp",
+  blood_pressure: "bp",
 };
 
 function parseHealthAutoExport(col, metrics) {
@@ -380,7 +433,13 @@ function parseHealthAutoExport(col, metrics) {
       } else {
         date = toDateKey(p.date);
         if (!date) continue;
-        if (key === "hr") {
+        if (key === "bp") {
+          const sys = toNumber(p.systolic);
+          const dia = toNumber(p.diastolic);
+          if (sys == null && dia == null) continue;
+          if (sys != null) col.addAvg("sbp", date, sys);
+          if (dia != null) col.addAvg("dbp", date, dia);
+        } else if (key === "hr") {
           const avg = toNumber(p.Avg ?? p.avg ?? p.qty);
           if (avg == null) continue;
           col.addAvg("hr", date, avg);
@@ -390,6 +449,7 @@ function parseHealthAutoExport(col, metrics) {
           let v = toNumber(p.qty);
           if (v == null) continue;
           if (key === "energy" && kj) v /= 4.184;
+          if (key === "spo2" && v <= 1) v *= 100;
           if (key === "steps" || key === "energy") col.addSum(key, date, v, source);
           else col.addAvg(key, date, v);
         }
@@ -456,7 +516,7 @@ function ingestManual(m, date = new Date().toISOString().slice(0, 10)) {
   const col = new Collector();
   col.addWide(date, {
     rhr: m.rhr, hrv: m.hrv, vo2: m.vo2, steps: m.steps,
-    sleepHours: m.sleepHours, deepMin: m.deepMin, remMin: m.remMin,
+    sleepHours: m.sleepHours, deepMin: m.deepMin, remMin: m.remMin, sbp: m.sbp, dbp: m.dbp, spo2: m.spo2,
   });
   if (!col.records) throw new UserError("En az bir ölçüm gir: dinlenik nabız, HRV, VO₂ maks, uyku ya da adım.");
   const ds = col.finalize("Elle girildi");
