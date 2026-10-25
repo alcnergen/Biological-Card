@@ -1,0 +1,101 @@
+import Foundation
+
+/// Hesaptaki birleşik veriden canlı hesaplanan özet ("Bugün" ekranı)
+struct Summary: Decodable {
+    struct Period: Decodable { let from: String; let to: String; let days: Int }
+    struct Profile: Decodable { let age: Double; let sexLabel: String; let ageKnown: Bool }
+    struct Factor: Decodable, Identifiable { let key: String; let label: String; let years: Double; var id: String { key } }
+    struct BioAge: Decodable { let value: Double; let delta: Double; let factors: [Factor] }
+    struct Metrics: Decodable { let rhr: Double?; let hrv: Double?; let vo2: Double?; let sleepH: Double?; let steps: Double? }
+    struct Trend: Decodable { let rhr: Double?; let hrv: Double?; let bio: Double? }
+    struct Recovery: Decodable { let score: Int; let label: String }
+    struct Sleep: Decodable { let score: Int; let avgH: Double? }
+    struct Heart: Decodable { let level: String? }
+
+    let empty: Bool
+    let message: String?
+    let source: String?
+    let period: Period?
+    let profile: Profile?
+    let bioAge: BioAge?
+    let metrics: Metrics?
+    let trend: Trend?
+    let recovery: Recovery?
+    let sleep: Sleep?
+    let heart: Heart?
+    let insights: [String]?
+}
+
+struct CardMeta: Decodable, Identifiable, Hashable {
+    let id: String
+    let createdAt: String
+    let type: String
+    let typeLabel: String
+    let title: String
+    let headline: String?
+    let source: String?
+
+    var date: Date? { ISO8601DateFormatter.withFraction.date(from: createdAt) }
+}
+
+struct Dashboard: Decodable { let cards: [CardMeta] }
+struct SaveResponse: Decodable { let card: CardMeta }
+
+struct JobView: Decodable, Equatable {
+    struct Stage: Decodable, Equatable { let label: String; let state: String }
+    struct Result: Decodable, Equatable {
+        struct Analysis: Decodable, Equatable { let insights: [String] }
+        let type: String
+        let typeLabel: String
+        let title: String
+        let headline: String?
+        let svg: String
+        let analysis: Analysis
+    }
+    let id: String
+    let status: String
+    let error: String?
+    let progress: Int
+    let etaMs: Int
+    let stages: [Stage]
+    let result: Result?
+    let savedCardId: String?
+}
+
+extension ISO8601DateFormatter {
+    static let withFraction: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+}
+
+/// Kart türleri (sunucudaki türlerle aynı)
+enum CardKind: String, CaseIterable, Identifiable {
+    case age, heart, sleep, recovery
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .age: return "Biyolojik yaş"
+        case .heart: return "Kalp sağlığı"
+        case .sleep: return "Uyku"
+        case .recovery: return "Toparlanma"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .age: return "VO₂ maks, nabız, HRV ve uykudan tek sayı"
+        case .heart: return "Dinlenik nabız ve HRV trendi"
+        case .sleep: return "Evreler, süre ve uyku skoru"
+        case .recovery: return "Bugün yüklenmeli mi, dinlenmeli mi?"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .age: return "clock.fill"
+        case .heart: return "heart.fill"
+        case .sleep: return "moon.fill"
+        case .recovery: return "bolt.fill"
+        }
+    }
+}

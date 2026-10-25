@@ -248,9 +248,11 @@ class MainActivity : ComponentActivity() {
                     when (vm.phase) {
                         Phase.NoHealthConnect -> NoHealthConnectScreen { openHealthConnectInStore() }
                         Phase.Welcome -> WelcomeScreen(vm, onShare = { vm.shareTapped(requestPermissions) })
-                        Phase.Ready -> HomeScreen(vm, onManage = { openHealthConnectSettings() }, onOpenPanel = {
-                            vm.openPanel { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                        })
+                        Phase.Ready -> MainTabs(vm) {
+                            HomeScreen(vm, onManage = { openHealthConnectSettings() }, onOpenPanel = {
+                                vm.openPanel { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            })
+                        }
                     }
                 }
             }

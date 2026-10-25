@@ -14,12 +14,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 struct BiyokartApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
+    @StateObject private var cards = CardsModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                .environmentObject(cards)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .onOpenURL { url in Task { await model.handle(url: url) } }

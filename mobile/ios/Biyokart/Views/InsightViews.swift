@@ -1,0 +1,457 @@
+import SwiftUI
+import WebKit
+
+// MARK: - Sekmeler
+
+struct MainTabView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cards: CardsModel
+
+    var body: some View {
+        TabView {
+            TodayView()
+                .tabItem { Label("Bugün", systemImage: "heart.text.square.fill") }
+            CardsView()
+                .tabItem { Label("Kartlar", systemImage: "rectangle.stack.fill") }
+            HomeView()
+                .tabItem { Label("Eşitleme", systemImage: "arrow.triangle.2.circlepath") }
+        }
+        .task { await cards.refresh() }
+        .onChange(of: model.lastSyncAt) { _, _ in Task { await cards.refresh() } }
+    }
+}
+
+// MARK: - SVG kartı gösterme
+
+/// Sunucunun ürettiği SVG kartı gösterir (SwiftUI SVG'yi doğrudan çizemediği için WebKit kullanılır)
+struct SVGView: UIViewRepresentable {
+    let svg: String
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.isScrollEnabled = false
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        guard context.coordinator.loaded != svg else { return }
+        context.coordinator.loaded = svg
+        let html = """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>html,body{margin:0;background:transparent}svg{display:block;width:100%;height:auto}</style></head>
+        <body>\(svg)</body></html>
+        """
+        view.loadHTMLString(html, baseURL: nil)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var loaded: String? }
+}
+
+struct CardImage: View {
+    @EnvironmentObject var cards: CardsModel
+    let card: CardMeta
+    @State private var svg: String?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 18).fill(Theme.surface)
+            if let svg { SVGView(svg: svg) } else { ProgressView() }
+        }
+        .aspectRatio(4.0 / 5.0, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .task(id: card.id) { svg = await cards.svg(for: card) }
+    }
+}
+
+// MARK: - Bugün
+
+struct TodayView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cards: CardsModel
+    @State private var showNewCard = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let s = cards.summary, !s.empty {
+                        BioAgeCard(summary: s)
+                        MetricGrid(summary: s)
+                        if let factors = s.bioAge?.factors, !factors.isEmpty { FactorsCard(factors: factors) }
+                        if let insights = s.insights, !insights.isEmpty { InsightsCard(insights: insights) }
+                        PrimaryButton(title: "Bu veriden kart oluştur") { showNewCard = true }
+                        if let p = s.period {
+                            Text("\(s.source ?? "Saat") · son \(p.days) gün · \(s.profile?.sexLabel ?? ""), \(Int(s.profile?.age ?? 0)) yaş\nTahmini değerlerdir, tıbbi teşhis değildir.")
+                                .font(.caption).foregroundStyle(Theme.muted)
+                        }
+                    } else if cards.loading || cards.summary == nil {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 300)
+                    } else {
+                        EmptyToday()
+                    }
+                    if let e = cards.error { ErrorBanner(text: e) }
+                }
+                .padding(20)
+            }
+            .background(Theme.background)
+            .navigationTitle("Bugün")
+            .refreshable {
+                await model.syncNow()
+                await cards.refresh()
+            }
+            .sheet(isPresented: $showNewCard) { NewCardSheet() }
+        }
+    }
+}
+
+private struct EmptyToday: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        Card {
+            Image(systemName: "applewatch.radiowaves.left.and.right").font(.largeTitle).foregroundStyle(Theme.accent)
+            Text("Verilerin geliyor").font(.title3.weight(.bold))
+            Text("Sağlık verilerin eşitlendiğinde biyolojik yaşın, toparlanman ve uykun burada görünecek. Paylaşım izni verdiğinden emin ol.")
+                .font(.subheadline).foregroundStyle(Theme.muted)
+            PrimaryButton(title: "Şimdi eşitle", busy: model.isSyncing) { Task { await model.syncNow() } }
+        }
+    }
+}
+
+struct Ring: View {
+    let progress: Double
+    var color: Color = Theme.accent
+    var width: CGFloat = 14
+    var body: some View {
+        ZStack {
+            Circle().stroke(.white.opacity(0.08), lineWidth: width)
+            Circle().trim(from: 0, to: max(0.02, min(1, progress)))
+                .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeOut(duration: 0.9), value: progress)
+        }
+    }
+}
+
+private func recoveryColor(_ score: Int) -> Color {
+    score >= 70 ? Theme.success : score >= 45 ? Color(red: 1, green: 0.76, blue: 0.4) : Theme.accent2
+}
+
+private struct BioAgeCard: View {
+    let summary: Summary
+    var body: some View {
+        let b = summary.bioAge!
+        let age = summary.profile?.age ?? 35
+        let delta = Int(b.delta.rounded())
+        Card {
+            HStack(spacing: 22) {
+                ZStack {
+                    Ring(progress: b.value / (age + 15), width: 16)
+                    VStack(spacing: 0) {
+                        Text("\(Int(b.value.rounded()))").font(.system(size: 48, weight: .heavy)).monospacedDigit()
+                        Text("biyolojik yaş").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                }
+                .frame(width: 140, height: 140)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(delta < 0 ? "Bedenin takviminden \(-delta) yaş genç" : delta > 0 ? "Takviminden \(delta) yaş önde" : "Takviminle aynı ritimde")
+                        .font(.headline)
+                    Text("Takvim yaşı \(Int(age))").font(.subheadline).foregroundStyle(Theme.muted)
+                    if let t = summary.trend?.bio, abs(t) >= 0.5 {
+                        Label(t < 0 ? "Dönem başına göre \(String(format: "%.1f", -t)) yıl gençleşti" : "Dönem başına göre \(String(format: "%.1f", t)) yıl arttı",
+                              systemImage: t < 0 ? "arrow.down.right" : "arrow.up.right")
+                            .font(.caption.weight(.semibold)).foregroundStyle(t < 0 ? Theme.success : Theme.accent)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MetricGrid: View {
+    let summary: Summary
+    var body: some View {
+        let m = summary.metrics
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            if let r = summary.recovery {
+                Tile(title: "Toparlanma", value: "%\(r.score)", note: r.label, ring: Double(r.score) / 100, color: recoveryColor(r.score))
+            }
+            if let rhr = m?.rhr {
+                let t = summary.trend?.rhr
+                Tile(title: "Dinlenik nabız", value: "\(Int(rhr)) bpm", note: t.map { $0 < 0 ? "▼ \(String(format: "%.1f", -$0)) bpm" : "▲ \(String(format: "%.1f", $0)) bpm" } ?? "30 gün ortalaması", color: Theme.accent2)
+            }
+            if let hrv = m?.hrv {
+                Tile(title: "HRV", value: "\(Int(hrv)) ms", note: summary.heart?.level.map { "Kardiyo: \($0)" } ?? "30 gün ortalaması", color: Color(red: 0.61, green: 0.55, blue: 1))
+            }
+            if let sl = summary.sleep, let h = sl.avgH {
+                Tile(title: "Uyku", value: "\(Int(h)) sa \(Int((h - floor(h)) * 60)) dk", note: "Skor \(sl.score)", ring: Double(sl.score) / 100, color: Color(red: 0.61, green: 0.55, blue: 1))
+            }
+        }
+    }
+}
+
+private struct Tile: View {
+    let title: String
+    let value: String
+    let note: String
+    var ring: Double?
+    var color: Color = Theme.accent
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                Spacer()
+                if let ring { Ring(progress: ring, color: color, width: 5).frame(width: 22, height: 22) }
+            }
+            Text(value).font(.system(size: 24, weight: .heavy)).monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
+            Text(note).font(.caption).foregroundStyle(color).lineLimit(2)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.08)))
+    }
+}
+
+private struct FactorsCard: View {
+    let factors: [Summary.Factor]
+    var body: some View {
+        Card {
+            Text("Neler etkiliyor").font(.headline)
+            ForEach(factors) { f in
+                HStack {
+                    Text(f.label).font(.subheadline)
+                    Spacer()
+                    Text(String(format: "%@%.1f yıl", f.years > 0 ? "+" : "", f.years))
+                        .font(.subheadline.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(f.years <= 0 ? Theme.success : Color(red: 1, green: 0.76, blue: 0.4))
+                }
+            }
+        }
+    }
+}
+
+private struct InsightsCard: View {
+    let insights: [String]
+    var body: some View {
+        Card {
+            Text("Yorumlar").font(.headline)
+            ForEach(insights, id: \.self) { text in
+                HStack(alignment: .top, spacing: 10) {
+                    Circle().fill(Theme.accent).frame(width: 6, height: 6).padding(.top, 7)
+                    Text(text).font(.subheadline)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Kartlar
+
+struct CardsView: View {
+    @EnvironmentObject var cards: CardsModel
+    @State private var showNewCard = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if cards.cards.isEmpty && !cards.loading {
+                    Card {
+                        Text("Henüz kartın yok").font(.title3.weight(.bold))
+                        Text("Saatinin verisinden ilk kartını oluştur; biyolojik yaş, kalp, uyku ya da toparlanma.").foregroundStyle(Theme.muted)
+                        PrimaryButton(title: "İlk kartını oluştur") { showNewCard = true }
+                    }
+                    .padding(20)
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 18) {
+                        ForEach(cards.cards) { card in
+                            NavigationLink(value: card) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    CardImage(card: card)
+                                    Text(card.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(card.date?.formatted(.relative(presentation: .named)) ?? card.typeLabel)
+                                        .font(.caption).foregroundStyle(Theme.muted)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(20)
+                }
+            }
+            .background(Theme.background)
+            .navigationTitle("Kartlar")
+            .navigationDestination(for: CardMeta.self) { CardDetailView(card: $0) }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showNewCard = true } label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                        .accessibilityLabel("Yeni kart")
+                }
+            }
+            .refreshable { await cards.refresh() }
+            .sheet(isPresented: $showNewCard) { NewCardSheet() }
+        }
+    }
+}
+
+struct CardDetailView: View {
+    @EnvironmentObject var cards: CardsModel
+    @Environment(\.dismiss) private var dismiss
+    let card: CardMeta
+    @State private var confirmDelete = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                CardImage(card: card)
+                Text(card.typeLabel.uppercased()).font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                Text(card.title).font(.title2.weight(.heavy))
+                if let d = card.date { Text(d.formatted(date: .long, time: .shortened)).foregroundStyle(Theme.muted) }
+                Button(role: .destructive) { confirmDelete = true } label: { Label("Kartı sil", systemImage: "trash") }
+            }
+            .padding(20)
+        }
+        .background(Theme.background)
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Kart silinsin mi?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Sil", role: .destructive) { Task { await cards.delete(card); dismiss() } }
+        }
+    }
+}
+
+// MARK: - Yeni kart
+
+struct NewCardSheet: View {
+    @EnvironmentObject var cards: CardsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind: CardKind = .age
+    @State private var theme = "auto"
+
+    private let themes: [(String, String, Color)] = [
+        ("auto", "Otomatik", Theme.accent),
+        ("amber", "Kehribar", Color(red: 1, green: 0.54, blue: 0.24)),
+        ("coral", "Mercan", Color(red: 1, green: 0.37, blue: 0.34)),
+        ("violet", "Gece moru", Color(red: 0.55, green: 0.49, blue: 1)),
+        ("mint", "Nane", Color(red: 0.24, green: 0.86, blue: 0.59)),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    switch cards.generation {
+                    case .idle: picker
+                    case .running(let job): running(job)
+                    case .done(let job): result(job)
+                    case .failed(let message):
+                        ErrorBanner(text: message)
+                        PrimaryButton(title: "Tekrar dene") { cards.generate(kind: kind, theme: theme) }
+                    }
+                }
+                .padding(20)
+            }
+            .background(Theme.background)
+            .navigationTitle("Yeni kart")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } }
+            }
+        }
+        .onDisappear { cards.resetGeneration() }
+        .interactiveDismissDisabled({ if case .running = cards.generation { return true } else { return false } }())
+    }
+
+    private var picker: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Hangi hikâyeyi anlatalım?").font(.title2.weight(.heavy))
+            ForEach(CardKind.allCases) { k in
+                Button { kind = k } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: k.symbol).foregroundStyle(Theme.accent).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(k.title).font(.headline)
+                            Text(k.subtitle).font(.caption).foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                        if kind == k { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
+                    }
+                    .padding(16)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(kind == k ? Theme.accent : .white.opacity(0.08), lineWidth: kind == k ? 2 : 1))
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Renk").font(.headline)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(themes, id: \.0) { item in
+                        let (key, label, color) = item
+                        Button { theme = key } label: {
+                            HStack(spacing: 6) { Circle().fill(color).frame(width: 18, height: 18); Text(label).font(.subheadline) }
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(theme == key ? .white.opacity(0.12) : .white.opacity(0.04), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            PrimaryButton(title: "Kartı üret") { cards.generate(kind: kind, theme: theme) }
+            Text("Kart, hesabındaki saat verisinden üretilir.").font(.caption).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func running(_ job: JobView) -> some View {
+        VStack(spacing: 22) {
+            ZStack {
+                Ring(progress: Double(job.progress) / 100, width: 12)
+                VStack(spacing: 2) {
+                    Text("%\(job.progress)").font(.system(size: 40, weight: .heavy)).monospacedDigit()
+                    if job.etaMs > 0 { Text("~\(job.etaMs / 1000 + 1) sn").font(.caption).foregroundStyle(Theme.muted) }
+                }
+            }
+            .frame(width: 180, height: 180)
+            .padding(.top, 20)
+            Text("Kartın üretiliyor").font(.title3.weight(.bold))
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(job.stages, id: \.label) { stage in
+                    HStack(spacing: 12) {
+                        Group {
+                            switch stage.state {
+                            case "done": Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
+                            case "active": ProgressView().controlSize(.small)
+                            default: Image(systemName: "circle").foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .frame(width: 22)
+                        Text(stage.label).font(.subheadline).foregroundStyle(stage.state == "pending" ? Theme.muted : .white)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func result(_ job: JobView) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let r = job.result {
+                SVGView(svg: r.svg)
+                    .aspectRatio(4.0 / 5.0, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                Text(r.title).font(.title2.weight(.heavy))
+                InsightsCard(insights: r.analysis.insights)
+            }
+            if cards.savedCardId != nil {
+                Label("Kartlarına kaydedildi", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.headline)
+            } else {
+                PrimaryButton(title: "Kaydet") { Task { await cards.save() } }
+            }
+            Button { cards.regenerate() } label: {
+                Label("Yeniden üret", systemImage: "arrow.clockwise").frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+}

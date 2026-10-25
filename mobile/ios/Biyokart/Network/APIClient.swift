@@ -124,27 +124,70 @@ struct APIClient {
     }
 
     private func send<T: Decodable, B: Encodable>(_ path: String, method: String, encodable: B?, token: String?) async throws -> T {
+        let data = try await raw(path, method: method, body: try encodable.map { try JSONEncoder().encode($0) }, token: token)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func raw(_ path: String, method: String, body: Data? = nil, token: String?) async throws -> Data {
         guard let url = URL(string: path, relativeTo: baseURL) else { throw APIError(message: "Sunucu adresi geçersiz.", status: 0) }
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        if let encodable {
+        if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(encodable)
+            request.httpBody = body
         }
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: request)
         } catch {
-            throw APIError(message: "Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.", status: 0)
+            throw APIError(message: "Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.", status: 0)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? "Beklenmeyen bir hata oluştu (\(status))."
             throw APIError(message: message, status: status)
         }
-        return try JSONDecoder().decode(T.self, from: data)
+        return data
+    }
+
+    // MARK: - Uygulama içi ekranlar
+
+    func summary(token: String) async throws -> Summary {
+        try await send("/api/device/summary", method: "GET", body: nil, token: token)
+    }
+
+    func cards(token: String) async throws -> [CardMeta] {
+        let res: Dashboard = try await send("/api/device/dashboard", method: "GET", body: nil, token: token)
+        return res.cards
+    }
+
+    func cardSVG(id: String, token: String) async throws -> String {
+        let data = try await raw("/api/device/cards/\(id)/svg", method: "GET", token: token)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func deleteCard(id: String, token: String) async throws {
+        _ = try await raw("/api/device/cards/\(id)", method: "DELETE", token: token)
+    }
+
+    /// Hesaptaki saat verisinden kart üretimini başlatır
+    func startJob(type: String, theme: String, token: String) async throws -> JobView {
+        try await send("/api/device/jobs?type=\(type)&theme=\(theme)", method: "POST", encodable: ["account": true], token: token)
+    }
+
+    func job(id: String, token: String) async throws -> JobView {
+        try await send("/api/device/jobs/\(id)", method: "GET", body: nil, token: token)
+    }
+
+    func regenerate(id: String, token: String) async throws -> JobView {
+        try await send("/api/device/jobs/\(id)/regenerate", method: "POST", encodable: [String: String](), token: token)
+    }
+
+    func save(jobId: String, token: String) async throws -> CardMeta {
+        let res: SaveResponse = try await send("/api/device/jobs/\(jobId)/save", method: "POST", encodable: [String: String](), token: token)
+        return res.card
     }
 }

@@ -351,3 +351,47 @@ test("Uygulama bağlantısı doğrulama dosyaları yalnızca yapılandırılınc
   assert.equal((await fetch(`${base}/.well-known/apple-app-site-association`)).status, 404);
   assert.equal((await fetch(`${base}/.well-known/assetlinks.json`)).status, 404);
 });
+
+test("Uygulama içi ekranlar: canlı özet, kart üretme, kaydetme ve listeleme cihaz anahtarıyla çalışır", async (t) => {
+  const { base } = await setup(t);
+  const dev = (path, { method = "GET", body, token } = {}) => fetch(base + path, {
+    method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(async (r) => ({ status: r.status, type: r.headers.get("content-type"), data: r.headers.get("content-type").includes("json") ? await r.json() : await r.text() }));
+
+  const { data: reg } = await dev("/api/device/register", { method: "POST", body: { platform: "ios" } });
+  const token = reg.token;
+  assert.equal((await dev("/api/device/summary", { token })).data.empty, true);
+  assert.equal((await dev("/api/device/summary")).status, 401);
+
+  const days = [];
+  for (let i = 120; i >= 1; i--) {
+    days.push({ date: new Date(Date.UTC(2026, 9, 24) - i * 864e5).toISOString().slice(0, 10), resting_hr: 60 - (120 - i) / 30, hrv: 50, vo2max: 44, steps: 9500, sleep_min: 440, deep_min: 80, rem_min: 100 });
+  }
+  await dev("/api/ingest", { method: "POST", token, body: { source: "Apple Watch", profile: { birthDate: "1991-01-01", sex: "m" }, permissions: ["rhr"], days } });
+
+  const sum = (await dev("/api/device/summary", { token })).data;
+  assert.equal(sum.empty, false);
+  assert.equal(sum.source, "Apple Watch");
+  assert.ok(sum.bioAge.value > 18 && sum.recovery.score >= 0 && sum.insights.length > 0);
+
+  const started = await dev("/api/device/jobs?type=sleep&theme=violet", { method: "POST", token, body: { account: true } });
+  assert.equal(started.status, 202);
+  let job;
+  for (let i = 0; i < 100; i++) {
+    job = (await dev(`/api/device/jobs/${started.data.id}`, { token })).data;
+    if (job.status !== "running") break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.equal(job.status, "done");
+  const saved = await dev(`/api/device/jobs/${job.id}/save`, { method: "POST", token });
+  assert.equal(saved.status, 201);
+  const list = (await dev("/api/device/dashboard", { token })).data;
+  assert.equal(list.cards.length, 1);
+  const svg = await dev(`/api/device/cards/${list.cards[0].id}/svg`, { token });
+  assert.equal(svg.type, "image/svg+xml");
+  assert.match(svg.data, /^<svg/);
+  assert.equal((await dev(`/api/device/cards/${list.cards[0].id}`, { method: "DELETE", token })).data.stats.cards.total, 0);
+  // Panelin diğer uçları cihaz anahtarıyla açılmaz
+  assert.equal((await dev("/api/device/health", { token })).status, 404);
+});

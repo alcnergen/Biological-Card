@@ -18,7 +18,7 @@ struct RootView: View {
             Theme.background.ignoresSafeArea()
             switch model.phase {
             case .onboarding, .permissions: WelcomeView()
-            case .ready: HomeView()
+            case .ready: MainTabView()
             }
         }
         .animation(.easeInOut, value: model.phase)
@@ -184,8 +184,8 @@ struct WelcomeView: View {
                 }
                 Card {
                     Text("Paylaşılacak veriler").font(.headline)
-                    ForEach(items, id: \.1) { icon, title in
-                        Label(title, systemImage: icon).font(.subheadline)
+                    ForEach(items, id: \.1) { item in
+                        Label(item.1, systemImage: item.0).font(.subheadline)
                     }
                     Text("Bir sonraki ekranda Apple hangi verilerin paylaşılacağını tek tek sorar; istemediğini kapatabilirsin.")
                         .font(.caption).foregroundStyle(Theme.muted)
@@ -212,6 +212,7 @@ struct WelcomeView: View {
 
 // MARK: - Ana ekran
 
+/// "Eşitleme" sekmesi: bağlantı durumu, izinler ve elle eşitleme
 struct HomeView: View {
     @EnvironmentObject var model: AppModel
     @State private var confirmDisconnect = false

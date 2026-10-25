@@ -41,6 +41,44 @@ class Api(private val baseUrl: String) {
 
     suspend fun ingest(token: String, payload: JSONObject): JSONObject = call("POST", "/api/ingest", payload, token)
 
+    // --- Uygulama içi ekranlar -------------------------------------------------------------
+
+    suspend fun summary(token: String): JSONObject = call("GET", "/api/device/summary", null, token)
+
+    suspend fun cards(token: String): List<JSONObject> {
+        val arr = call("GET", "/api/device/dashboard", null, token).getJSONArray("cards")
+        return List(arr.length()) { arr.getJSONObject(it) }
+    }
+
+    suspend fun cardSvg(id: String, token: String): String = text("GET", "/api/device/cards/$id/svg", token)
+
+    suspend fun deleteCard(id: String, token: String) { call("DELETE", "/api/device/cards/$id", null, token) }
+
+    /** Hesaptaki saat verisinden kart üretimini başlatır */
+    suspend fun startJob(type: String, theme: String, token: String): JSONObject =
+        call("POST", "/api/device/jobs?type=$type&theme=$theme", JSONObject().put("account", true), token)
+
+    suspend fun job(id: String, token: String): JSONObject = call("GET", "/api/device/jobs/$id", null, token)
+
+    suspend fun regenerate(id: String, token: String): JSONObject = call("POST", "/api/device/jobs/$id/regenerate", JSONObject(), token)
+
+    suspend fun save(jobId: String, token: String): JSONObject = call("POST", "/api/device/jobs/$jobId/save", JSONObject(), token).getJSONObject("card")
+
+    private suspend fun text(method: String, path: String, token: String): String = withContext(Dispatchers.IO) {
+        val conn = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            val status = conn.responseCode
+            if (status !in 200..299) throw ApiException("Kart yüklenemedi ($status).", status)
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (e: IOException) {
+            throw ApiException("Sunucuya ulaşılamadı.", 0)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private suspend fun call(method: String, path: String, body: JSONObject?, token: String? = null): JSONObject =
         withContext(Dispatchers.IO) {
             val conn = try {

@@ -82,6 +82,8 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `POST /api/device/register`: uygulama için sorusuz hesap oluşturur · `POST /api/device/pair` `{token}`: QR bağlantısıyla eşleşme
 - `POST /api/device/web-login` (Bearer): panele şifresiz geçiş için 5 dakikalık tek kullanımlık bağlantı (`/giris/tek?t=…`) · `POST /api/account/claim`: kendiliğinden oluşan hesaba e-posta ve şifre ekler
 - `GET`/`DELETE /api/device/me` (Bearer): bağlantı durumu ve uygulamadan bağlantıyı kesme
+- `GET /api/summary` (ya da Bearer ile `/api/device/summary`): hesaptaki veriden canlı biyolojik yaş, toparlanma, uyku ve yorumlar
+- Uygulama içi kartlar: `/api/device/dashboard`, `/api/device/cards/…`, `/api/device/jobs…` (Bearer) panelin aynı uçlarını kullanır
 - `POST /api/ingest`: cihazlardan veri alır. Gövdedeki `permissions` alanı izin verilen veri türlerini bildirir; `days` boşsa yalnızca durum güncellenir. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
 - `POST /api/jobs?type=&theme=&age=&sex=&filename=&store=1`: gövde ham dosya (`application/octet-stream`, zip dahil) ya da `{account: true}` / `{sample: true}` / `{manual: {...}, store: true}`
 - `GET /api/jobs/:id` · `POST /api/jobs/:id/regenerate` · `POST /api/jobs/:id/save`

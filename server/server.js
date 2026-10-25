@@ -386,6 +386,15 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
       }
     }
 
+    // Uygulama içindeki "Bugün" ve "Kartlar" ekranları: panelin uçları cihaz anahtarıyla kullanılır
+    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs)(\/.*)?)$/);
+    if (shared) {
+      const inner = new URL(url);
+      inner.pathname = `/api/${shared[1]}`;
+      connection.lastSeenAt = new Date().toISOString();
+      return api(req, res, inner, user);
+    }
+
     if (p === "/api/ingest" && m === "POST") {
       const ctype = (req.headers["content-type"] || "").split(";")[0].trim();
       let info;
@@ -479,6 +488,30 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1 } = {}) {
     if (m === "GET" && parts[0] === "dashboard") {
       const cards = store.listCards(user.id);
       return send(res, 200, { user: publicUser(user), stats: dashboardStats(cards), cards });
+    }
+
+    // Hesaptaki birleşik veriden canlı özet (uygulamanın "Bugün" ekranı)
+    if (m === "GET" && parts[0] === "summary") {
+      const ds = health.combined(user.id);
+      if (!ds.days.length) return send(res, 200, { empty: true });
+      let a;
+      try { a = analyze(ds, {}); } catch (err) {
+        if (err instanceof UserError) return send(res, 200, { empty: true, message: err.message });
+        throw err;
+      }
+      return send(res, 200, {
+        empty: false,
+        source: a.source,
+        period: a.period,
+        profile: { age: a.profile.age, sexLabel: a.profile.sexLabel, ageKnown: a.profile.ageKnown },
+        bioAge: { value: a.bioAge.value, delta: a.bioAge.delta, factors: a.bioAge.factors },
+        metrics: a.metrics,
+        trend: a.trend,
+        heart: { level: a.heart.level },
+        recovery: a.recovery ? { score: a.recovery.score, label: a.recovery.label } : null,
+        sleep: a.sleep ? { score: a.sleep.score, avgH: a.sleep.avgH, lastNightMin: a.sleep.lastNight.total } : null,
+        insights: a.insights,
+      });
     }
 
     if (m === "GET" && parts[0] === "glance") {

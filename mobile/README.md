@@ -10,6 +10,21 @@ Web uygulamaları HealthKit'e (iPhone) ve Health Connect'e (Android) erişemez. 
 | Arka planda | HealthKit arka plan teslimi (yeni ölçüm gelince uyanır) ve 4 saatte bir `BGAppRefreshTask` | WorkManager, 6 saatte bir (arka plan okuma izni verildiyse; yoksa uygulama açılınca) |
 | Gereksinim | iOS 17+, Xcode 15+, HealthKit yetkili bir Apple Developer hesabı | Android 9+ (API 28), Health Connect |
 
+## Uygulamanın içindekiler
+
+Uygulamanın altta üç sekmesi var:
+
+- **Bugün:** Hesaptaki tüm veriden (saat, dosya, manuel ölçüm) canlı hesaplanan biyolojik yaş halkası, toparlanma, dinlenik nabız, HRV ve uyku kutucukları. Altında biyolojik yaşı neyin etkilediği ve yorumlar. Aşağı çekince önce eşitler, sonra yeniler (`GET /api/device/summary`).
+- **Kartlar:** Kayıtlı kartlar ızgarası ve kart detayı (silme dahil). "+" ile yeni kart:
+  1. Kart türünü ve rengini seç.
+  2. Üretim sırasında ilerleme halkası ve aşamalar görünür.
+  3. Sonuç ekranında kartı kaydet ya da yeniden üret.
+
+  Panelin `cards` ve `jobs` uçları cihaz anahtarıyla kullanılır (`/api/device/cards…`, `/api/device/jobs…`).
+- **Eşitleme:** Bağlantı durumu, son eşitleme, izinler ve "Bağlantıyı kes".
+
+Kartlar sunucuda SVG olarak üretilir. SwiftUI ve Compose rastgele SVG çizemediği için kartlar küçük bir WebView (iOS'ta `WKWebView`, Android'de `WebView`) içinde, JavaScript kapalı olarak gösterilir.
+
 ## Nasıl çalışır
 
 Kullanıcının verdiği tek karar, işletim sisteminin **"Sağlık verilerini Biyokart ile paylaş"** onayıdır. Apple ve Google bu onayı zorunlu tutar ve atlanamaz. Bunun dışında kod, sunucu adresi ya da şifre sorulmaz.
