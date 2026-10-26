@@ -7,7 +7,7 @@
 
 const { UserError } = require("./ingest");
 const { ChatAgent } = require("./agent");
-const { GLOSSARY, GLOSSARY_KEYS } = require("./glossary");
+const { GLOSSARY, GLOSSARY_KEYS, glossaryEntry } = require("./glossary");
 const { sleepQuality } = require("./energy");
 
 const DAILY_LIMIT = Number(process.env.ASK_DAILY_LIMIT || 60);
@@ -22,7 +22,7 @@ const dayValue = (d, metric) => (metric === "sleep" ? (d.sleep?.total ? d.sleep.
 
 /** Bir ölçümün günlük değerleri ve özet istatistikleri */
 function metricHistory(days, metric, n = 30) {
-  if (!HISTORY_METRICS.includes(metric)) throw new UserError(`Bilinmeyen ölçüm: ${metric}`);
+  if (!HISTORY_METRICS.includes(metric)) throw new UserError("Bilinmeyen ölçüm: {name}", { name: metric });
   const recent = days.slice(-Math.min(180, Math.max(7, n)));
   const values = recent.map((d) => ({ date: d.date, value: round(dayValue(d, metric), metric === "steps" ? 0 : 1) })).filter((v) => v.value != null);
   if (!values.length) return { metric, empty: true, message: "Bu dönemde bu ölçüm için veri yok." };
@@ -126,7 +126,11 @@ Sınırlar:
 - Tanı koymaz, ilaç önermezsin. Bulguları kılavuz eşikleri ve olası anlamlarıyla açıklar, gerektiğinde hekime yönlendirirsin.
 - Göğüs ağrısı, bayılma, ani nefes darlığı, konuşma bozukluğu gibi acil belirtilerde yalnızca hemen 112'yi aramasını söyle.
 - Beslenme planı, menü ya da diyet sorularında kısa bir genel bilgi ver ve ayrıntı için Biyokart'taki Beslenme koçuna yönlendir.
-- Biyokart'ın enerji bankası ve yaşam tarzı yaşı tahmin modelleridir; bunu gerektiğinde belirt.`;
+- Biyokart'ın enerji bankası ve yaşam tarzı yaşı tahmin modelleridir; bunu gerektiğinde belirt.
+
+Dil:
+- Her kullanıcı mesajının başında uygulama dilini belirten bir etiket olur ([Uygulama dili: Türkçe] ya da [App language: English]). Yanıtını bu dilde ver; kullanıcı açıkça başka bir dilde yazarsa onun dilini kullan.
+- İngilizce yanıt verirken "112" yerine "yerel acil yardım numarası" (local emergency number) de; Türkiye'ye özgü kurum ve hizmetleri (e-Nabız gibi) yalnızca kullanıcı Türkiye'deyse an.`;
 
 const metricEnum = { type: "string", enum: HISTORY_METRICS, description: "rhr=dinlenik nabız, hrv, vo2=VO2 maks, steps=adım, sleep=uyku süresi (saat), spo2, resp=solunum hızı, sbp/dbp=büyük/küçük tansiyon" };
 
@@ -196,13 +200,13 @@ class AskBiyokart extends ChatAgent {
   }
 
   /**
-   * @param ctx { days: () => combined günler, summary(), labs(), findings(), energy() }
+   * @param ctx { lang, days: () => combined günler, summary(), labs(), findings(), energy() }
    */
   async runTool(name, input, ctx) {
     switch (name) {
       case "explain_metric": {
-        const entry = GLOSSARY[input.topic];
-        if (!entry) throw new UserError(`Bilinmeyen kavram: ${input.topic}`);
+        if (!GLOSSARY[input.topic]) throw new UserError("Bilinmeyen kavram: {name}", { name: input.topic });
+        const entry = glossaryEntry(input.topic, ctx.lang);
         const s = ctx.summary();
         const yours = {};
         if (!s.empty) {
@@ -221,7 +225,7 @@ class AskBiyokart extends ChatAgent {
       case "get_energy_bank": return ctx.energy() || { empty: true, message: "Enerji bankası için uyku verisi gerekiyor." };
       case "get_lab_results": return ctx.labs();
       case "get_clinical_findings": return ctx.findings();
-      default: throw new UserError(`Bilinmeyen araç: ${name}`);
+      default: throw new UserError("Bilinmeyen araç: {name}", { name });
     }
   }
 }

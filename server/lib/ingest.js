@@ -5,7 +5,16 @@
 
 const { StringDecoder } = require("node:string_decoder");
 
-class UserError extends Error {}
+const { format } = require("./i18n");
+
+/** Kullanıcıya gösterilecek hata. Şablon ve parametreler saklanır; yanıt verilirken kullanıcının diline çevrilir. */
+class UserError extends Error {
+  constructor(template, params) {
+    super(format(template, params));
+    this.template = template;
+    this.params = params;
+  }
+}
 
 const APPLE_TYPES = {
   HKQuantityTypeIdentifierHeartRate: "hr",

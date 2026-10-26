@@ -38,6 +38,25 @@ const LAB_CATALOG = [
   { key: "uricAcid", label: "Ürik asit", group: "Böbrek", unit: "mg/dL", units: { "mg/dL": 1, "µmol/L": 1 / 59.48 }, range: [2.4, 7.0] },
 ];
 
+// İngilizce adlar ve grup adları
+const EN_LABELS = {
+  albumin: "Albumin", creatinine: "Creatinine", glucose: "Fasting glucose", crp: "CRP (preferably hs-CRP)", lymphocytePct: "Lymphocytes %",
+  mcv: "MCV", rdw: "RDW (RDW-CV)", alp: "Alkaline phosphatase (ALP)", wbc: "White blood cells (WBC)", hba1c: "HbA1c", insulin: "Fasting insulin",
+  totalChol: "Total cholesterol", ldl: "LDL cholesterol", hdl: "HDL cholesterol", triglycerides: "Triglycerides", hemoglobin: "Hemoglobin",
+  ferritin: "Ferritin", vitaminD: "25-OH vitamin D", b12: "Vitamin B12", tsh: "TSH", alt: "ALT", ast: "AST", uricAcid: "Uric acid",
+};
+const EN_GROUPS = {
+  "PhenoAge paneli": "PhenoAge panel", "Şeker metabolizması": "Glucose metabolism", Lipidler: "Lipids", "Kan sayımı ve demir": "Blood count and iron",
+  "Vitamin ve hormon": "Vitamins and hormones", "Karaciğer": "Liver", "Böbrek": "Kidney",
+};
+// Hata mesajlarında geçen test adları da çevrilsin
+Object.assign(require("./i18n").EN, Object.fromEntries(LAB_CATALOG.map((m) => [m.label, EN_LABELS[m.key]])));
+
+/** Katalog, istenen dilde ad ve grup adıyla (key ve birimler aynı kalır) */
+const labCatalog = (lang = "tr") => (lang === "en"
+  ? LAB_CATALOG.map((m) => ({ ...m, label: EN_LABELS[m.key], group: EN_GROUPS[m.group] || m.group, groupKey: m.group }))
+  : LAB_CATALOG.map((m) => ({ ...m, groupKey: m.group })));
+
 const BY_KEY = Object.fromEntries(LAB_CATALOG.map((m) => [m.key, m]));
 // Fizyolojik olarak mümkün değerlerin dışını reddet (yanlış birim seçimini yakalar)
 const PLAUSIBLE = {
@@ -55,17 +74,17 @@ function normalizeLabValues(input) {
     if (!meta || raw == null || raw === "") continue;
     const obj = typeof raw === "object" ? raw : { value: raw, unit: meta.unit };
     const value = Number(String(obj.value).replace(",", "."));
-    if (!Number.isFinite(value)) throw new UserError(`${meta.label}: geçerli bir sayı gir.`);
+    if (!Number.isFinite(value)) throw new UserError("{label}: geçerli bir sayı gir.", { label: meta.label });
     const unit = obj.unit || meta.unit;
     let canonical;
     if (key === "hba1c" && unit === "mmol/mol") canonical = value / 10.929 + 2.15; // IFCC → NGSP
     else {
       const f = meta.units[unit];
-      if (f == null) throw new UserError(`${meta.label}: "${unit}" birimi desteklenmiyor.`);
+      if (f == null) throw new UserError("{label}: \"{unit}\" birimi desteklenmiyor.", { label: meta.label, unit });
       canonical = value * f;
     }
     const [lo, hi] = PLAUSIBLE[key];
-    if (canonical < lo || canonical > hi) throw new UserError(`${meta.label}: ${value} ${unit} olağandışı görünüyor. Birimi kontrol et.`);
+    if (canonical < lo || canonical > hi) throw new UserError("{label}: {value} {unit} olağandışı görünüyor. Birimi kontrol et.", { label: meta.label, value, unit });
     out[key] = Math.round(canonical * 1000) / 1000;
   }
   if (!Object.keys(out).length) throw new UserError("En az bir kan değeri gir.");
@@ -91,4 +110,4 @@ function latestLabs(labs, { within = 365, today = new Date() } = {}) {
   return latest;
 }
 
-module.exports = { LAB_CATALOG, normalizeLabValues, flag, latestLabs };
+module.exports = { labCatalog, LAB_CATALOG, normalizeLabValues, flag, latestLabs };

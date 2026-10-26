@@ -17,7 +17,7 @@ async function setup(t, opts = {}) {
     const res = await fetch(base + p, {
       method,
       redirect: "manual",
-      headers: { "X-Biyokart": "1", ...(json ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
+      headers: { "X-Biyokart": "1", "Accept-Language": "tr-TR", ...(json ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
       body: json ? JSON.stringify(json) : body,
     });
     const set = res.headers.get("set-cookie");

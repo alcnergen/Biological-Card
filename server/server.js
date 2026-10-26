@@ -14,14 +14,31 @@ const { Jobs } = require("./lib/jobs");
 const { createIngestor, ingestManual, UserError, toNumber } = require("./lib/ingest");
 const { analyze } = require("./lib/analyze");
 const { render, TYPES, THEMES } = require("./lib/render");
-const { LAB_CATALOG, normalizeLabValues, flag } = require("./lib/labs");
-const { SOURCES } = require("./lib/science");
+const { labCatalog, normalizeLabValues, flag } = require("./lib/labs");
+const { SOURCES, localizedSources } = require("./lib/science");
 const { Appointments } = require("./lib/appointments");
 const { NutritionCoach } = require("./lib/nutrition");
 const { LabReader } = require("./lib/labreader");
 const { energyBank } = require("./lib/energy");
 const { AskBiyokart } = require("./lib/ask");
 const { publicGlossary } = require("./lib/glossary");
+const { t, normalizeLang, fromAcceptLanguage, validTimeZone, DEFAULT_LANG } = require("./lib/i18n");
+
+/** İsteğin dili: açık başlık (uygulama, panel) → dil çerezi (site) → tarayıcı dili */
+function requestLang(req) {
+  return normalizeLang(req.headers["x-biyokart-lang"]) || normalizeLang(parseCookies(req).bk_lang) || fromAcceptLanguage(req.headers["accept-language"]) || DEFAULT_LANG;
+}
+
+/** Oturum açmış kullanıcıda: başlık açıkça dil/saat dilimi söylüyorsa kaydet, söylemiyorsa kayıtlı tercihi kullan */
+function applyUserLocale(req, res, user) {
+  const headerLang = normalizeLang(req.headers["x-biyokart-lang"]);
+  const tz = validTimeZone(req.headers["x-biyokart-tz"]);
+  let changed = false;
+  if (headerLang && user.locale !== headerLang) { user.locale = headerLang; changed = true; }
+  if (tz && user.tz !== tz) { user.tz = tz; changed = true; }
+  res.lang = headerLang || user.locale || res.lang;
+  return changed;
+}
 
 const ROOT = path.resolve(__dirname, "..");
 const SAMPLE_FILE = path.join(ROOT, "samples", "ornek-apple-health.xml");
@@ -81,7 +98,9 @@ function send(res, status, body, headers = {}) {
   });
   res.end(payload);
 }
-const fail = (res, status, message) => send(res, status, { error: message });
+// Hata mesajları kaynak dilde (Türkçe) yazılır, isteğin diline çevrilerek gönderilir
+const fail = (res, status, message, params) => send(res, status, { error: t(res.lang, message, params) });
+const failWith = (res, status, err) => fail(res, status, err.template || err.message, err.params);
 
 /** Ham gövdeyi belleğe okur (yalnızca küçük dosyalar: tahlil PDF'i, fotoğraf) */
 function readRaw(req, limit) {
@@ -200,7 +219,7 @@ function cleanManual(m) {
   for (const [k, [lo, hi, label]] of Object.entries(MANUAL_FIELDS)) {
     const v = toNumber(m[k]);
     if (v == null) continue;
-    if (v < lo || v > hi) throw new UserError(`${label} ${lo} ile ${hi} arasında olmalı.`);
+    if (v < lo || v > hi) throw new UserError("{label} {lo} ile {hi} arasında olmalı.", { label, lo, hi });
     out[k] = v;
   }
   if (!Object.keys(out).length) throw new UserError("En az bir ölçüm gir: dinlenik nabız, HRV, VO₂ maks, uyku ya da adım.");
@@ -233,7 +252,7 @@ function sourceFromName(name, format) {
 const isPro = (u) => u.plan === "pro" && (!u.proUntil || Date.parse(u.proUntil) > Date.now());
 const publicUser = (u) => ({
   id: u.id, email: u.email || null, name: u.name, createdAt: u.createdAt, anonymous: Boolean(u.anonymous),
-  role: u.role || "client", pro: isPro(u), proUntil: u.proUntil || null,
+  role: u.role || "client", pro: isPro(u), proUntil: u.proUntil || null, locale: u.locale || null, tz: u.tz || null,
 });
 const publicConnection = (c) => ({
   id: c.id, kind: c.kind, label: c.label, createdAt: c.createdAt, lastSyncAt: c.lastSyncAt || null, records: c.records || 0,
@@ -300,18 +319,21 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
   seedDietitian(store, appointments);
 
   // Hesaptaki birleşik veriden canlı özet (uygulamanın "Bugün" ekranı, panel ve beslenme koçu)
-  function buildSummary(user) {
+  // Kullanıcının dilinde ve saat diliminde enerji bankası
+  const energyFor = (user, lang, days = health.combined(user.id).days) => energyBank(days, { tz: user.tz || "Europe/Istanbul", lang });
+
+  function buildSummary(user, lang = user.locale || DEFAULT_LANG) {
     const ds = health.combined(user.id);
     if (!ds.days.length) return { empty: true };
-    const energy = energyBank(ds.days);
+    const energy = energyFor(user, lang, ds.days);
     let a;
-    try { a = analyze(ds, {}); } catch (err) {
-      if (err instanceof UserError) return { empty: true, message: err.message };
+    try { a = analyze(ds, { lang }); } catch (err) {
+      if (err instanceof UserError) return { empty: true, message: t(lang, err.template, err.params) };
       throw err;
     }
     return {
       empty: false,
-      source: a.source,
+      source: t(lang, a.source),
       period: a.period,
       profile: { age: a.profile.age, sex: a.profile.sex, sexLabel: a.profile.sexLabel, ageKnown: a.profile.ageKnown },
       bioAge: {
@@ -327,7 +349,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       energy,
       series: a.series,
       insights: a.insights,
-      sources: SOURCES,
+      sources: localizedSources(lang),
     };
   }
 
@@ -338,16 +360,16 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
   }
 
   // Beslenme koçunun araçları: yalnızca bu kullanıcının verisine erişir
-  function coachTools(user) {
+  function coachTools(user, lang = user.locale || DEFAULT_LANG) {
     return {
       summary: () => {
-        const s = buildSummary(user);
+        const s = buildSummary(user, lang);
         if (s.empty) return { empty: true, message: "Kullanıcının henüz saat verisi yok." };
         const { sources, findings, ...rest } = s;
         return rest;
       },
       labs: () => {
-        const catalog = Object.fromEntries(LAB_CATALOG.map((m) => [m.key, m]));
+        const catalog = Object.fromEntries(labCatalog(lang).map((m) => [m.key, m]));
         const latest = {};
         for (const lab of health.listLabs(user.id)) {
           for (const [k, v] of Object.entries(lab.values)) {
@@ -357,7 +379,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
         return Object.keys(latest).length ? { results: latest } : { empty: true, message: "Kullanıcı henüz kan tahlili girmedi." };
       },
       findings: () => {
-        const s = buildSummary(user);
+        const s = buildSummary(user, lang);
         return s.empty ? { findings: [] } : { findings: s.findings.map(({ id, severity, area, title, detail, source }) => ({ id, severity, area, title, detail, source })) };
       },
       slots: (daysAhead) => ({
@@ -444,7 +466,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) return fail(res, 400, "E-posta ve şifreni gir.");
       let u = store.findUser(email);
       if (u && !checkPassword(password, u)) return fail(res, 401, "E-posta ya da şifre hatalı.");
-      if (!u) u = store.createUser({ email, name: firstName(email), ...hashPassword(password) });
+      if (!u) u = store.createUser({ email, name: firstName(email), locale: res.lang, ...hashPassword(password) });
       const { connection, token } = createConnection(u, kind, body);
       return send(res, 201, { token, user: { name: u.name, email: u.email }, connection: publicConnection(connection) });
     }
@@ -453,7 +475,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     if (m === "POST" && p === "/api/device/register") {
       if (rateLimited(registerAttempts, ip, 20, 60 * 60 * 1000)) return fail(res, 429, "Çok fazla deneme yaptın. Biraz sonra tekrar dene.");
       const body = await readJson(req);
-      const u = store.createUser({ email: null, name: "Biyokart kullanıcısı", anonymous: true });
+      const u = store.createUser({ email: null, name: t(res.lang, "Biyokart kullanıcısı"), anonymous: true, locale: res.lang });
       const { connection, token } = createConnection(u, body.platform === "android" ? "android" : "ios", body);
       return send(res, 201, { token, user: { name: u.name, email: null }, connection: publicConnection(connection) });
     }
@@ -475,6 +497,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     const found = bearer(req, url);
     if (!found) return fail(res, 401, "Geçersiz ya da iptal edilmiş cihaz anahtarı.");
     const { user, connection } = found;
+    if (applyUserLocale(req, res, user)) store.save();
 
     // Uygulamadan panele şifresiz geçiş: 5 dakikalık, tek kullanımlık giriş bağlantısı
     if (m === "POST" && p === "/api/device/web-login") {
@@ -575,19 +598,33 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
         if (!checkPassword(password, u)) return fail(res, 401, "Şifre bu e-posta için kayıtlı olanla eşleşmiyor.");
       } else {
         // Bu aşamada ilk giriş hesabı da oluşturur
-        u = store.createUser({ email, name: firstName(email), ...hashPassword(password) });
+        u = store.createUser({ email, name: firstName(email), locale: res.lang, ...hashPassword(password) });
       }
       const token = store.createSession(u.id, SESSION_TTL);
       return send(res, 200, { user: publicUser(u) }, { "Set-Cookie": sessionCookie(req, token, SESSION_TTL / 1000) });
     }
 
     if (!user) return fail(res, 401, "Oturum açman gerekiyor.");
+    if (applyUserLocale(req, res, user)) store.save();
 
     if (m === "POST" && parts[0] === "logout") {
       store.deleteSession(parseCookies(req)[SESSION_COOKIE]);
       return send(res, 200, { ok: true }, { "Set-Cookie": sessionCookie(req, "", 0) });
     }
     if (m === "GET" && parts[0] === "me") return send(res, 200, { user: publicUser(user) });
+    // Dil ve saat dilimi tercihi (panel dil seçicisi, uygulama ayarı)
+    if (m === "PUT" && parts[0] === "me") {
+      const body = await readJson(req);
+      if (body.locale !== undefined) {
+        const l = normalizeLang(body.locale);
+        if (!l) return fail(res, 400, "Desteklenmeyen dil.");
+        user.locale = l;
+        res.lang = l;
+      }
+      if (body.tz !== undefined && validTimeZone(body.tz)) user.tz = body.tz;
+      store.save();
+      return send(res, 200, { user: publicUser(user) });
+    }
 
     // Uygulamanın kendiliğinden oluşturduğu hesaba e-posta ve şifre ekle
     if (m === "POST" && parts[0] === "account" && parts[1] === "claim") {
@@ -609,16 +646,16 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     }
 
     // Hesaptaki birleşik veriden canlı özet
-    if (m === "GET" && parts[0] === "summary") return send(res, 200, buildSummary(user));
+    if (m === "GET" && parts[0] === "summary") return send(res, 200, buildSummary(user, res.lang));
 
     // --- Kan testleri ---
     if (parts[0] === "labs") {
-      if (m === "GET" && !parts[1]) return send(res, 200, { catalog: LAB_CATALOG, labs: labsView(user), reader: labReader.enabled });
+      if (m === "GET" && !parts[1]) return send(res, 200, { catalog: labCatalog(res.lang), labs: labsView(user), reader: labReader.enabled });
       // Yapay zekâ ile rapor okuma: taslak döner, hiçbir şey kaydetmez; kullanıcı kontrol edip POST /api/labs ile kaydeder
       if (m === "POST" && parts[1] === "read") {
         const buf = await readRaw(req, 15 * 1024 * 1024 + 1);
         try {
-          return send(res, 200, { draft: await labReader.read(user.id, buf) });
+          return send(res, 200, { draft: await labReader.read(user.id, buf, res.lang) });
         } catch (err) {
           if (err instanceof UserError) throw err;
           console.error("Rapor okuma hatası:", err);
@@ -668,7 +705,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       if (m === "GET" && parts[2] === "ics") {
         const a = appointments.forUser(user.id).find((x) => x.id === parts[1]) || (user.role === "dietitian" ? appointments.forExpert(user.id).find((x) => x.id === parts[1]) : null);
         if (!a) return fail(res, 404, "Randevu bulunamadı.");
-        return send(res, 200, appointments.ics(a), { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="biyokart-randevu.ics"` });
+        return send(res, 200, appointments.ics(a, res.lang), { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="biyokart-randevu.ics"` });
       }
     }
 
@@ -689,12 +726,12 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
         if (!appointments.canView(user.id, parts[2])) return fail(res, 403, "Bu danışan verisini paylaşmaya onay vermedi.");
         const client = store.getUser(parts[2]);
         if (!client) return fail(res, 404, "Danışan bulunamadı.");
-        return send(res, 200, { client: { id: client.id, name: client.name, email: client.email || null }, summary: buildSummary(client), labs: labsView(client) });
+        return send(res, 200, { client: { id: client.id, name: client.name, email: client.email || null }, summary: buildSummary(client, res.lang), labs: labsView(client) });
       }
     }
 
     // --- Kavram sözlüğü (herkese açık) ---
-    if (m === "GET" && parts[0] === "glossary") return send(res, 200, { glossary: publicGlossary() });
+    if (m === "GET" && parts[0] === "glossary") return send(res, 200, { glossary: publicGlossary(res.lang) });
 
     // --- Ask Biyokart (Pro) ---
     if (parts[0] === "ask") {
@@ -706,16 +743,17 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       if (m === "DELETE" && parts[1]) return send(res, 200, { ok: ask.remove(user.id, parts[1]) });
       if (m === "POST" && parts[1] === "chat") {
         const body = await readJson(req, 32 * 1024);
-        const tools = coachTools(user);
+        const tools = coachTools(user, res.lang);
         const ctx = {
+          lang: res.lang,
           days: () => health.combined(user.id).days,
           summary: tools.summary,
           labs: tools.labs,
           findings: tools.findings,
-          energy: () => energyBank(health.combined(user.id).days),
+          energy: () => energyFor(user, res.lang),
         };
         try {
-          return send(res, 200, await ask.chat(user.id, { conversationId: body.conversationId || null, text: body.text }, ctx));
+          return send(res, 200, await ask.chat(user.id, { conversationId: body.conversationId || null, text: body.text, lang: res.lang }, ctx));
         } catch (err) {
           if (err instanceof UserError) throw err;
           console.error("Ask Biyokart hatası:", err);
@@ -736,7 +774,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       if (m === "POST" && parts[1] === "chat") {
         const body = await readJson(req, 32 * 1024);
         try {
-          return send(res, 200, await coach.chat(user.id, { conversationId: body.conversationId || null, text: body.text }, coachTools(user)));
+          return send(res, 200, await coach.chat(user.id, { conversationId: body.conversationId || null, text: body.text, lang: res.lang }, coachTools(user, res.lang)));
         } catch (err) {
           if (err instanceof UserError) throw err;
           console.error("Beslenme koçu hatası:", err);
@@ -749,7 +787,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     if (m === "GET" && parts[0] === "glance") {
       const cards = store.listCards(user.id);
       const latest = cards[0] || null;
-      const e = energyBank(health.combined(user.id).days);
+      const e = energyFor(user, res.lang);
       return send(res, 200, { name: user.name, stats: dashboardStats(cards), latest, energy: e && { level: e.level, label: e.status.label, isToday: e.isToday, forecast: e.forecast } });
     }
 
@@ -854,6 +892,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
         theme: THEMES[q.get("theme")] ? q.get("theme") : "auto",
         age: toNumber(q.get("age")) || undefined,
         sex: ["m", "f"].includes(q.get("sex")) ? q.get("sex") : undefined,
+        lang: res.lang,
       };
       if (!TYPES[options.type]) return fail(res, 400, "Geçersiz kart türü.");
       if (options.age != null && (options.age < 18 || options.age > 95)) return fail(res, 400, "Yaş 18 ile 95 arasında olmalı.");
@@ -889,13 +928,13 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
         input = { dataset: ds, preview: info.preview, format: info.format, bytes: info.bytes, filename: info.entryName ? `${filename} › ${info.entryName}` : filename };
       }
       const job = jobs.start(user.id, input, options);
-      return send(res, 202, jobs.view(job));
+      return send(res, 202, jobs.view(job, res.lang));
     }
 
     if (parts[0] === "jobs" && parts[1]) {
       const job = jobs.get(user.id, parts[1]);
       if (!job) return fail(res, 404, "Üretim bulunamadı ya da süresi doldu. Yeniden başlat.");
-      if (m === "GET" && !parts[2]) return send(res, 200, jobs.view(job));
+      if (m === "GET" && !parts[2]) return send(res, 200, jobs.view(job, res.lang));
       if (m === "POST" && parts[2] === "regenerate") {
         if (job.status !== "done") return fail(res, 409, "Önce mevcut üretimin bitmesini bekle.");
         const body = await readJson(req);
@@ -908,7 +947,8 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
           overrides.age = age || undefined;
         }
         if ("sex" in body) overrides.sex = ["m", "f"].includes(body.sex) ? body.sex : undefined;
-        return send(res, 202, jobs.view(jobs.regenerate(user.id, job, overrides)));
+        overrides.lang = res.lang;
+        return send(res, 202, jobs.view(jobs.regenerate(user.id, job, overrides), res.lang));
       }
       if (m === "POST" && parts[2] === "save") {
         if (job.status !== "done") return fail(res, 409, "Kart henüz hazır değil.");
@@ -955,6 +995,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("X-Frame-Options", "DENY");
     const url = new URL(req.url, "http://localhost");
+    res.lang = requestLang(req);
     try {
       if (url.pathname === "/api/ingest" || url.pathname.startsWith("/api/device/")) return await deviceApi(req, res, url);
       if (url.pathname.startsWith("/api/")) {
@@ -992,7 +1033,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       res.writeHead(302, { Location: "/" });
       res.end();
     } catch (err) {
-      if (err instanceof UserError) return fail(res, 400, err.message);
+      if (err instanceof UserError) return failWith(res, 400, err);
       console.error(err);
       if (!res.headersSent) fail(res, 500, "Sunucuda bir hata oluştu.");
     }

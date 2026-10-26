@@ -10,6 +10,8 @@
 //    Gompertz yasasıyla yaş eşdeğerine çevrilir: yıl = ln(RR) / 0,090165
 //    (0,090165, PhenoAge'in kendi Gompertz hız sabitidir).
 
+const { pick, locale } = require("./i18n");
+
 const GOMPERTZ_RATE = 0.090165;
 
 const SOURCES = {
@@ -22,9 +24,13 @@ const SOURCES = {
   ettehad: { short: "Ettehad ve ark., Lancet 2016", title: "Blood pressure lowering for prevention of cardiovascular disease and death: a systematic review and meta-analysis", doi: "10.1016/S0140-6736(15)01225-8" },
 };
 
+/** Kaynak kısa adı: Türkçede "ve ark.", İngilizcede "et al." */
+const citeAs = (short, lang) => (lang === "en" ? short.replace(" ve ark.", " et al.") : short);
+const localizedSources = (lang) => Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, { ...v, short: citeAs(v.short, lang) }]));
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
-const tr = (v, d = 1) => Number(v).toLocaleString("tr-TR", { maximumFractionDigits: d });
+
 const yearsFromRR = (rr) => Math.log(rr) / GOMPERTZ_RATE;
 
 // --- PhenoAge --------------------------------------------------------------------------------
@@ -103,30 +109,36 @@ function sleepRR(hours) {
  * sınırlılık); toplam ±12 yılla sınırlanır.
  * @param m { vo2, rhr, steps, sleepH, sbp }
  */
-function lifestyleAge(m, age, sex) {
+function lifestyleAge(m, age, sex, lang = "tr") {
+  const L = pick(lang);
+  const tr = (v, d = 1) => Number(v).toLocaleString(locale(lang), { maximumFractionDigits: d });
   const factors = [];
   const add = (key, label, rr, detail, source) => {
-    factors.push({ key, label, years: round(yearsFromRR(rr)), rr: round(rr, 3), detail, source: SOURCES[source].short });
+    factors.push({ key, label, years: round(yearsFromRR(rr)), rr: round(rr, 3), detail, source: citeAs(SOURCES[source].short, lang) });
   };
   if (m.vo2 != null) {
     const median = vo2Median(age, sex);
     const mets = (m.vo2 - median) / 3.5;
-    add("vo2", "Kondisyon (VO₂ maks)", 0.87 ** mets,
-      `${tr(m.vo2)} ml/kg/dk; yaşın ve cinsiyetin için ortanca ${tr(median)} (FRIEND). Fark ${tr(mets)} MET.`, "kodama");
+    add("vo2", L("Kondisyon (VO₂ maks)", "Fitness (VO₂ max)"), 0.87 ** mets,
+      L(`${tr(m.vo2)} ml/kg/dk; yaşın ve cinsiyetin için ortanca ${tr(median)} (FRIEND). Fark ${tr(mets)} MET.`,
+        `${tr(m.vo2)} ml/kg/min; the median for your age and sex is ${tr(median)} (FRIEND). Difference ${tr(mets)} METs.`), "kodama");
   }
   if (m.rhr != null) {
     const rhr = clamp(m.rhr, 45, 110);
-    add("rhr", "Dinlenik nabız", 1.09 ** ((rhr - 60) / 10), `${Math.round(m.rhr)} bpm; referans 60 bpm, her 10 atım riski 1,09 kat değiştirir.`, "zhang");
+    add("rhr", L("Dinlenik nabız", "Resting heart rate"), 1.09 ** ((rhr - 60) / 10),
+      L(`${Math.round(m.rhr)} bpm; referans 60 bpm, her 10 atım riski 1,09 kat değiştirir.`, `${Math.round(m.rhr)} bpm; reference 60 bpm, each 10 beats changes risk 1.09-fold.`), "zhang");
   }
   if (m.steps != null) {
-    add("steps", "Günlük adım", stepsRR(m.steps, age), `Günde ortalama ${Math.round(m.steps).toLocaleString("tr-TR")} adım; referans ~7.800 adım.`, "paluch");
+    add("steps", L("Günlük adım", "Daily steps"), stepsRR(m.steps, age),
+      L(`Günde ortalama ${tr(Math.round(m.steps), 0)} adım; referans ~7.800 adım.`, `An average of ${tr(Math.round(m.steps), 0)} steps a day; reference ~7,800 steps.`), "paluch");
   }
   if (m.sleepH != null) {
-    add("sleep", "Uyku süresi", sleepRR(m.sleepH), `Gecede ortalama ${tr(m.sleepH)} saat; referans 7-8 saat.`, "cappuccio");
+    add("sleep", L("Uyku süresi", "Sleep duration"), sleepRR(m.sleepH),
+      L(`Gecede ortalama ${tr(m.sleepH)} saat; referans 7-8 saat.`, `An average of ${tr(m.sleepH)} hours a night; reference 7–8 hours.`), "cappuccio");
   }
   if (m.sbp != null) {
-    add("sbp", "Sistolik tansiyon", m.sbp > 120 ? (1 / 0.87) ** ((m.sbp - 120) / 10) : 1,
-      `Ortalama ${Math.round(m.sbp)} mmHg; referans 120 mmHg, her 10 mmHg riski yaklaşık %15 artırır.`, "ettehad");
+    add("sbp", L("Sistolik tansiyon", "Systolic blood pressure"), m.sbp > 120 ? (1 / 0.87) ** ((m.sbp - 120) / 10) : 1,
+      L(`Ortalama ${Math.round(m.sbp)} mmHg; referans 120 mmHg, her 10 mmHg riski yaklaşık %15 artırır.`, `Average ${Math.round(m.sbp)} mmHg; reference 120 mmHg, each 10 mmHg raises risk by about 15%.`), "ettehad");
   }
   const total = clamp(factors.reduce((a, f) => a + f.years, 0), -12, 12);
   return { value: factors.length ? round(clamp(age + total, 18, age + 15)) : null, factors };
@@ -135,16 +147,17 @@ function lifestyleAge(m, age, sex) {
 /**
  * Gösterilecek biyolojik yaş: son 12 ayda tam kan paneli varsa PhenoAge, yoksa yaşam tarzı yaşı.
  */
-function biologicalAge({ age, sex, metrics, labs, labsDate }) {
+function biologicalAge({ age, sex, metrics, labs, labsDate, lang = "tr" }) {
+  const L = pick(lang);
   const pheno = labs ? phenoAge(labs, age) : { value: null, missing: PHENO_KEYS };
-  const life = lifestyleAge(metrics, age, sex);
+  const life = lifestyleAge(metrics, age, sex, lang);
   const primary = pheno.value != null ? "phenoage" : "lifestyle";
   const value = primary === "phenoage" ? pheno.value : life.value ?? age;
   return {
     value,
     delta: round(value - age),
     method: primary,
-    methodLabel: primary === "phenoage" ? "Kan biyolojik yaşı (PhenoAge)" : "Saat verisiyle tahmin",
+    methodLabel: primary === "phenoage" ? L("Kan biyolojik yaşı (PhenoAge)", "Blood biological age (PhenoAge)") : L("Saat verisiyle tahmin", "Estimate from watch data"),
     factors: life.factors,
     phenoAge: pheno.value != null ? { value: pheno.value, delta: round(pheno.value - age), mortality10y: pheno.mortality10y, date: labsDate } : null,
     phenoMissing: pheno.missing,
@@ -152,4 +165,4 @@ function biologicalAge({ age, sex, metrics, labs, labsDate }) {
   };
 }
 
-module.exports = { phenoAge, lifestyleAge, biologicalAge, vo2Median, stepsRR, sleepRR, PHENO_KEYS, SOURCES, GOMPERTZ_RATE };
+module.exports = { citeAs, localizedSources, phenoAge, lifestyleAge, biologicalAge, vo2Median, stepsRR, sleepRR, PHENO_KEYS, SOURCES, GOMPERTZ_RATE };

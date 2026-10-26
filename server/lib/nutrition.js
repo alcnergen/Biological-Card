@@ -26,7 +26,11 @@ Güvenlik sınırları:
 
 Diyetisyen randevusu:
 - Kişiye özel tıbbi beslenme tedavisi gerektiğinde ya da kullanıcı isterse Biyokart'taki diyetisyenle görüşmeyi öner.
-- Önce list_dietitian_slots ile uygun saatlere bak, kullanıcıya birkaç seçenek sun. Kullanıcı bir saat seçerse propose_appointment ile öneriyi oluştur. Randevuyu kullanıcı ekrandaki butonla onaylar; sen randevu oluşturmuş gibi konuşma.`;
+- Önce list_dietitian_slots ile uygun saatlere bak, kullanıcıya birkaç seçenek sun. Kullanıcı bir saat seçerse propose_appointment ile öneriyi oluştur. Randevuyu kullanıcı ekrandaki butonla onaylar; sen randevu oluşturmuş gibi konuşma.
+
+Dil:
+- Her kullanıcı mesajının başında uygulama dilini belirten bir etiket olur ([Uygulama dili: Türkçe] ya da [App language: English]). Yanıtını bu dilde ver; kullanıcı açıkça başka bir dilde yazarsa onun dilini kullan.
+- İngilizce yanıt verirken "112" yerine "yerel acil yardım numarası" (local emergency number) de; Türkiye'ye özgü kurum ve hizmetleri (e-Nabız gibi) yalnızca kullanıcı Türkiye'deyse an.`;
 
 const TOOLS = [
   {
@@ -88,7 +92,7 @@ class NutritionCoach extends ChatAgent {
       case "get_clinical_findings": return tools.findings();
       case "list_dietitian_slots": return tools.slots(Math.min(28, Math.max(1, Number(input.days_ahead) || 7)));
       case "propose_appointment": return tools.propose(String(input.expert_id), String(input.start), String(input.reason || ""));
-      default: throw new UserError(`Bilinmeyen araç: ${name}`);
+      default: throw new UserError("Bilinmeyen araç: {name}", { name });
     }
   }
 }

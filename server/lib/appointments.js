@@ -5,6 +5,7 @@
 
 const crypto = require("node:crypto");
 const { UserError } = require("./ingest");
+const { t } = require("./i18n");
 
 const TZ_OFFSET = "+03:00";
 const DAY = 86400000;
@@ -164,7 +165,7 @@ class Appointments {
     return a;
   }
 
-  ics(a) {
+  ics(a, lang = "tr") {
     const e = this.getExpert(a.expertId);
     const fmt = (iso) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     const esc = (s) => String(s || "").replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, "\\n");
@@ -172,8 +173,8 @@ class Appointments {
       "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Biyokart//Randevu//TR", "METHOD:PUBLISH",
       "BEGIN:VEVENT",
       `UID:${a.id}@biyokart`, `DTSTAMP:${fmt(new Date().toISOString())}`, `DTSTART:${fmt(a.start)}`, `DTEND:${fmt(a.end)}`,
-      `SUMMARY:${esc(`Biyokart · ${e?.name || "Diyetisyen"} ile görüşme`)}`,
-      `DESCRIPTION:${esc([e?.meetingUrl && `Görüşme bağlantısı: ${e.meetingUrl}`, a.note && `Not: ${a.note}`].filter(Boolean).join("\n"))}`,
+      `SUMMARY:${esc(t(lang, "Biyokart · {name} ile görüşme", { name: e?.name || t(lang, "Diyetisyen") }))}`,
+      `DESCRIPTION:${esc([e?.meetingUrl && t(lang, "Görüşme bağlantısı: {url}", { url: e.meetingUrl }), a.note && t(lang, "Not: {note}", { note: a.note })].filter(Boolean).join("\n"))}`,
       e?.meetingUrl ? `URL:${e.meetingUrl}` : null,
       "END:VEVENT", "END:VCALENDAR",
     ].filter(Boolean).join("\r\n");

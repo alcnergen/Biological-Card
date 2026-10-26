@@ -153,11 +153,120 @@ const GLOSSARY = {
   },
 };
 
+// İngilizce metinler; birim, ölçüm ve kaynaklar Türkçe kayıttan alınır
+const GLOSSARY_EN = {
+  hrv: {
+    title: "HRV (heart rate variability)",
+    short: "The millisecond-level variation in time between consecutive heartbeats.",
+    body: "Your heart doesn't beat like a metronome: the time between two beats constantly varies by tens of milliseconds. This variation is largely controlled by the rest-and-recover branch of your nervous system (the parasympathetic system). A rested, well-recovered body usually has a higher HRV. Stress, poor sleep, alcohol, illness and hard training lower it.",
+    measured: "Apple Watch measures HRV as SDNN, from short, quiet moments during the day and during sleep. Garmin, Oura and most Android watches use RMSSD. The two are on different scales and can't be compared with each other or with someone else's value.",
+    read: "HRV is personal and declines with age. What matters is the change against your own 30-day average. A clear drop lasting several days can signal that your body needs to recover.",
+    unit: "ms",
+  },
+  vo2: {
+    title: "VO₂ max",
+    short: "The maximum amount of oxygen your body can use per kilogram per minute at peak effort.",
+    body: "It's the gold-standard measure of cardiorespiratory fitness: how well your heart, lungs and muscles work together. It's one of the strongest predictors of a long, healthy life: every 1-MET increase (3.5 ml/kg/min) lowers all-cause mortality risk by about 13%.",
+    measured: "In a lab it's measured with a mask on a treadmill. Apple Watch and other watches estimate it from heart rate and pace during brisk outdoor walks, runs or hikes. The estimate has an error of a few units, so the trend matters more than any single value.",
+    read: "It's interpreted by age and sex. Biyokart compares you with the median for people of your age and sex (FRIEND registry). It rises within a few months with regular brisk cardio and interval training.",
+    unit: "ml/kg/min",
+  },
+  cardioFitness: {
+    title: "Cardio fitness",
+    short: "Where your VO₂ max stands for your age and sex.",
+    body: "Apple Health's \"Cardio Fitness\" and Biyokart's fitness level are based on the same idea: your VO₂ max estimate is compared with your peers and classed as low, below average, average, above average or high. The American Heart Association recommends tracking fitness as a \"vital sign\", like blood pressure and heart rate.",
+    measured: "Derived from your VO₂ max estimate; there's no separate sensor reading.",
+    read: "\"Low\" means you're in the lower band for your peers, which is linked to difficulty with daily tasks later in life and higher cardiovascular risk. Moving from low to average is the step with the biggest health gain.",
+    unit: null,
+  },
+  rhr: {
+    title: "Resting heart rate",
+    short: "How many times your heart beats per minute when you're fully at rest.",
+    body: "The general adult range is 60–100 beats per minute; 40–60 is common in people who do regular endurance exercise. As fitness improves, your heart pumps more blood per beat and your resting rate falls. In a large meta-analysis, every 10-beat increase above 60 was linked to about a 9% higher mortality risk.",
+    measured: "Your watch calculates it from your heart rate during still moments of the day; the most reliable values come from mornings and sleep.",
+    read: "A rise of more than 5 beats over your own average that lasts several days can signal the start of an illness, poor recovery, alcohol or stress. Falling below 50 with symptoms, or staying above 100, is something to discuss with a doctor.",
+    unit: "bpm",
+  },
+  spo2: {
+    title: "Blood oxygen (SpO₂)",
+    short: "The percentage of hemoglobin in your blood that is carrying oxygen.",
+    body: "In healthy adults at sea level it's 95–100%. Brief small dips during sleep are normal. Repeated marked drops through the night can be a sign of breathing problems such as sleep apnea.",
+    measured: "Your watch measures it with red and infrared light at the wrist. Fit, movement and cold hands affect the reading; it's not a medical device.",
+    read: "A single low value is usually a measurement error. What deserves attention is values below 90% repeated over many nights, especially with snoring and daytime sleepiness.",
+    unit: "%",
+  },
+  resp: {
+    title: "Breathing rate",
+    short: "How many breaths you take per minute while asleep.",
+    body: "For adults at rest the normal range is 12–20 breaths per minute. Your own value is fairly stable from night to night. It can rise with fever, infection or heavy fatigue.",
+    measured: "Your watch estimates it during sleep from wrist movement and the heart-rate signal.",
+    read: "A rise of 2–3 breaths over your own average that lasts several nights can mean your body is fighting something.",
+    unit: "/min",
+  },
+  sleepStages: {
+    title: "Sleep stages",
+    short: "Light, deep and REM sleep, repeating in cycles through the night.",
+    body: "A night is made up of 4–6 cycles. Deep sleep (N3) matters for physical repair and growth hormone and is concentrated in the first half of the night. REM sleep is linked to learning, memory and emotional regulation and lengthens toward morning. In healthy adults deep sleep is roughly 13–23% of sleep and REM 20–25%; deep sleep declines with age.",
+    measured: "Watches estimate stages from movement and heart rate. They measure total sleep time quite well, but stage detection has notable error compared with a lab sleep study (polysomnography).",
+    read: "Look at the weekly average rather than one night's stage breakdown. Alcohol and heavy late meals clearly reduce REM and deep sleep.",
+    unit: "%",
+  },
+  sleepDuration: {
+    title: "Sleep duration",
+    short: "The time actually spent asleep in a night (excluding time awake in bed).",
+    body: "The American Academy of Sleep Medicine and the Sleep Research Society recommend that adults regularly sleep at least 7 hours a night. Consistently sleeping under 7 hours is linked to weight gain, diabetes, high blood pressure, heart disease, depression and weaker immunity.",
+    measured: "Your watch adds up the time asleep from sleep onset to waking.",
+    read: "A few short nights build up sleep debt; one long night doesn't fully pay it back.",
+    unit: "hours",
+  },
+  sleepEfficiency: {
+    title: "Sleep efficiency",
+    short: "The share of your time in bed that you actually spend asleep.",
+    body: "In sleep research, 85% and above is considered good. Low efficiency means trouble falling asleep, frequent waking at night, or lying awake in bed for long periods.",
+    measured: "Biyokart calculates it from your sleep time and the awake time recorded by your watch.",
+    read: "If efficiency is low, using the bed only for sleep, going to bed when sleepy and getting up to do something calm when you can't sleep (sleep restriction principles) help.",
+    unit: "%",
+  },
+  sleepRegularity: {
+    title: "Sleep regularity",
+    short: "Whether you go to bed and get up at roughly the same times every day.",
+    body: "A large UK study (over 60,000 people) found sleep regularity predicted mortality risk even more strongly than sleep duration. Shifting your times between weekdays and weekends (social jet lag) disrupts your body clock.",
+    measured: "Biyokart calculates how much your bedtimes and wake times vary from day to day (standard deviation), in minutes.",
+    read: "Variation under 30 minutes counts as regular, 30–60 minutes as moderate and over 60 minutes as irregular. Fixing your wake time is the fastest way to improve regularity.",
+    unit: "min",
+  },
+  biologicalAge: {
+    title: "Biological age",
+    short: "The calendar age of an average person whose health matches yours.",
+    body: "Biyokart uses two methods. With a full blood panel it uses PhenoAge: 9 routine blood values plus your age give a 10-year mortality risk, and from that the age of an average person with the same risk. Without blood tests, the effects of your fitness, heart rate, steps, sleep and blood pressure from large studies are converted into years.",
+    measured: "Calculated from your blood tests and your watch's data from the last 30 days.",
+    read: "Lower than your calendar age is good. The direction over time matters more than one number; it falls as your fitness, sleep and blood values improve.",
+    unit: "years",
+  },
+  energyBank: {
+    title: "Energy bank",
+    short: "An estimate from 0 to 100 of how much energy you have left during the day.",
+    body: "It recharges with sleep: the recharge rate depends on sleep duration and quality (your HRV and resting heart rate against your own average, the share of deep + REM sleep, and sleep efficiency). During the day, being awake, activity and an elevated heart rate while still (stress load) drain it; calm moments recharge it a little.",
+    measured: "Calculated from your watch's hourly heart rate, steps and active energy, and your sleep record.",
+    read: "It's an explainable estimate, not a clinically validated measurement. Use it as a compass for daily decisions: go easy when it's low, and a high reading is a good day for a hard workout.",
+    unit: "%",
+  },
+};
+
 const GLOSSARY_KEYS = Object.keys(GLOSSARY);
 const doiUrl = (doi) => `https://doi.org/${doi}`;
+const cite = (short, lang) => (lang === "en" ? short.replace(" ve ark.", " et al.").replace(", AHA Bilimsel Bildirisi,", ", AHA Scientific Statement,").replace(" uzlaşı raporu,", " consensus statement,").replace(" önerileri,", " recommendations,").replace("AASM klinik uyku apnesi kılavuzu,", "AASM clinical guideline for sleep apnea,") : short);
 
-function publicGlossary() {
-  return Object.fromEntries(Object.entries(GLOSSARY).map(([k, v]) => [k, { key: k, ...v, sources: v.sources.map((s) => ({ ...s, url: doiUrl(s.doi) })) }]));
+/** Bir kavramın istenen dildeki kaydı */
+function glossaryEntry(key, lang = "tr") {
+  const base = GLOSSARY[key];
+  if (!base) return null;
+  const text = lang === "en" ? GLOSSARY_EN[key] : base;
+  return { ...base, ...text, sources: base.sources.map((s) => ({ short: cite(s.short, lang), doi: s.doi, url: doiUrl(s.doi) })) };
 }
 
-module.exports = { GLOSSARY, GLOSSARY_KEYS, publicGlossary };
+function publicGlossary(lang = "tr") {
+  return Object.fromEntries(GLOSSARY_KEYS.map((k) => [k, { key: k, ...glossaryEntry(k, lang) }]));
+}
+
+module.exports = { GLOSSARY, GLOSSARY_EN, GLOSSARY_KEYS, glossaryEntry, publicGlossary };

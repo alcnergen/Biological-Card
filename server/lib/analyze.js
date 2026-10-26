@@ -7,6 +7,7 @@ const { UserError } = require("./ingest");
 const { biologicalAge, lifestyleAge, vo2Median, PHENO_KEYS } = require("./science");
 const { clinicalFindings } = require("./findings");
 const { latestLabs } = require("./labs");
+const { pick, locale } = require("./i18n");
 
 const DAY = 86400000;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -19,14 +20,17 @@ const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 
 const WINDOW_DAYS = 180;
 // Kondisyon seviyesi: FRIEND 2015 yaş ve cinsiyet ortancasına oranla
-function cardioLevel(vo2, age, sex) {
+const CARDIO_LEVELS = {
+  low: ["Düşük", "Low"], fair: ["Orta", "Fair"], good: ["İyi", "Good"], high: ["Yüksek", "High"], excellent: ["Mükemmel", "Excellent"],
+};
+function cardioLevelKey(vo2, age, sex) {
   if (vo2 == null) return null;
   const r = vo2 / vo2Median(age, sex);
-  if (r < 0.85) return "Düşük";
-  if (r < 0.95) return "Orta";
-  if (r < 1.05) return "İyi";
-  if (r < 1.15) return "Yüksek";
-  return "Mükemmel";
+  if (r < 0.85) return "low";
+  if (r < 0.95) return "fair";
+  if (r < 1.05) return "good";
+  if (r < 1.15) return "high";
+  return "excellent";
 }
 
 function rhrOf(d) {
@@ -71,7 +75,7 @@ function recoveryFor(day, base) {
   return Math.round(parts.reduce((a, p) => a + p[0] * p[1], 0) / w);
 }
 
-function resolveProfile(ds, opts) {
+function resolveProfile(ds, opts, L = pick("tr")) {
   const lastDate = ds.days.length ? ds.days[ds.days.length - 1].date : new Date().toISOString().slice(0, 10);
   let age = Number(opts.age) || ds.profile.age || null;
   if (!age && ds.profile.birthDate) {
@@ -80,7 +84,7 @@ function resolveProfile(ds, opts) {
   const ageKnown = Boolean(age);
   age = clamp(age || 35, 18, 95);
   const sex = opts.sex === "f" || opts.sex === "m" ? opts.sex : ds.profile.sex || "m";
-  return { age, sex, ageKnown, sexLabel: sex === "f" ? "Kadın" : "Erkek" };
+  return { age, sex, ageKnown, sexLabel: sex === "f" ? L("Kadın", "Female") : L("Erkek", "Male") };
 }
 
 function weekly(days, lastDate, weeks, fn) {
@@ -95,15 +99,19 @@ function weekly(days, lastDate, weeks, fn) {
   return out;
 }
 
-function fmtH(h) {
+function fmtH(h, lang = "tr") {
   const hh = Math.floor(h);
   const mm = Math.round((h - hh) * 60);
-  return mm === 60 ? `${hh + 1} sa` : `${hh} sa ${String(mm).padStart(2, "0")} dk`;
+  const [hu, mu] = lang === "en" ? ["h", "min"] : ["sa", "dk"];
+  return mm === 60 ? `${hh + 1} ${hu}` : `${hh} ${hu} ${String(mm).padStart(2, "0")} ${mu}`;
 }
 
+/** @param opts { age, sex, lang } — lang: metinlerin dili (tr | en) */
 function analyze(ds, opts = {}) {
   if (!ds.days.length) throw new UserError("Dosyada kullanılabilir sağlık kaydı bulunamadı.");
-  const profile = resolveProfile(ds, opts);
+  const lang = opts.lang === "en" ? "en" : "tr";
+  const L = pick(lang);
+  const profile = resolveProfile(ds, opts, L);
   const lastDate = ds.days[ds.days.length - 1].date;
   // En fazla 6 aylık pencere; trend için ilk 30 gün son 30 günle karşılaştırılır
   const win = ds.days.filter((d) => daysBetween(d.date, lastDate) < WINDOW_DAYS);
@@ -123,7 +131,7 @@ function analyze(ds, opts = {}) {
   const labValues = Object.fromEntries(Object.entries(latest).map(([k, v]) => [k, v.value]));
   const labsDate = phenoComplete ? PHENO_KEYS.map((k) => latest[k].date).sort().pop() : null;
   const lifeInput = (x) => ({ vo2: x.vo2, rhr: x.rhr, steps: x.steps, sleepH: x.sleepH, sbp: x.sbp });
-  const bio = biologicalAge({ age: profile.age, sex: profile.sex, metrics: lifeInput(m), labs: phenoComplete ? labValues : null, labsDate });
+  const bio = biologicalAge({ age: profile.age, sex: profile.sex, metrics: lifeInput(m), labs: phenoComplete ? labValues : null, labsDate, lang });
   const lifeEarly = e ? lifestyleAge(lifeInput(e), profile.age, profile.sex).value : null;
   const bioSeries = weekly(win, lastDate, weeks, (s) => lifestyleAge(lifeInput(windowMetrics(s)), profile.age, profile.sex).value);
 
@@ -161,7 +169,7 @@ function analyze(ds, opts = {}) {
   const recovery = todayScore == null ? null : {
     score: todayScore,
     week,
-    label: todayScore >= 70 ? "Yüklenmeye hazırsın" : todayScore >= 45 ? "Orta tempoda kal" : "Bugün dinlenmeyi seç",
+    label: todayScore >= 70 ? L("Yüklenmeye hazırsın", "Ready to push") : todayScore >= 45 ? L("Orta tempoda kal", "Keep a moderate pace") : L("Bugün dinlenmeyi seç", "Choose rest today"),
     hrvVsBase: win[win.length - 1].hrv != null && m.hrv ? round((win[win.length - 1].hrv / m.hrv - 1) * 100) : null,
     sleepDebt: recentNights.length ? Math.max(0, Math.round(recentNights.reduce((a, d) => a + Math.max(0, 450 - d.sleep.total), 0))) : null,
   };
@@ -180,15 +188,18 @@ function analyze(ds, opts = {}) {
       bio: lifeEarly != null && bio.lifestyle ? round(bio.lifestyle.value - lifeEarly, 1) : null,
     },
     bioAge: { ...bio, series: bioSeries },
-    heart: { rhr: round(m.rhr), level: cardioLevel(m.vo2, profile.age, profile.sex), vo2Median: vo2Median(profile.age, profile.sex), rhrSeries, hrvSeries },
+    heart: { rhr: round(m.rhr), levelKey: cardioLevelKey(m.vo2, profile.age, profile.sex), level: null, vo2Median: vo2Median(profile.age, profile.sex), rhrSeries, hrvSeries },
     sleep,
     recovery,
     labs: latest,
     series: chartSeries(win, lastDate, weeks),
   };
   Object.assign(analysis.metrics, { sbp: round(m.sbp), dbp: round(m.dbp), spo2: round(m.spo2, 1), resp: round(m.resp, 1) });
-  analysis.findings = clinicalFindings(findingInputs(analysis, recent, win, lastDate));
-  analysis.insights = insights(analysis);
+  const lk = analysis.heart.levelKey;
+  analysis.heart.level = lk ? L(...CARDIO_LEVELS[lk]) : null;
+  analysis.lang = lang;
+  analysis.findings = clinicalFindings(findingInputs(analysis, recent, win, lastDate), lang);
+  analysis.insights = insights(analysis, lang);
   return analysis;
 }
 
@@ -237,25 +248,28 @@ function findingInputs(a, recent, win, lastDate) {
   };
 }
 
-const lowerLabel = (l) => l.charAt(0).toLocaleLowerCase("tr") + l.slice(1);
-
-function insights(a) {
+function insights(a, lang = "tr") {
+  const L = pick(lang);
+  const loc = locale(lang);
+  const lower = (l) => l.charAt(0).toLocaleLowerCase(loc) + l.slice(1);
+  const n = (v) => v.toLocaleString(loc);
   const out = [];
   const { bioAge: b, metrics: m, trend: t, profile: p } = a;
-  const how = b.method === "phenoage" ? "Kan tahlillerine göre (PhenoAge) biyolojik yaşın" : "Saat verine göre tahmini biyolojik yaşın";
-  if (b.delta <= -1) out.push(`${how} takvim yaşından ${Math.abs(Math.round(b.delta))} yıl genç.`);
-  else if (b.delta >= 1) out.push(`${how} takvim yaşının ${Math.round(b.delta)} yıl üzerinde.`);
-  else out.push(`${how} takvim yaşınla neredeyse aynı.`);
-  if (b.method !== "phenoage") out.push("Kan tahlili eklersen biyolojik yaşın klinik olarak doğrulanmış PhenoAge yöntemiyle hesaplanır.");
+  const yrs = (v) => (lang === "en" ? `${v} year${v === 1 ? "" : "s"}` : `${v} yıl`);
+  const how = b.method === "phenoage" ? L("Kan tahlillerine göre (PhenoAge) biyolojik yaşın", "Your biological age from blood tests (PhenoAge) is") : L("Saat verine göre tahmini biyolojik yaşın", "Your estimated biological age from watch data is");
+  if (b.delta <= -1) out.push(L(`${how} takvim yaşından ${Math.abs(Math.round(b.delta))} yıl genç.`, `${how} ${yrs(Math.abs(Math.round(b.delta)))} younger than your calendar age.`));
+  else if (b.delta >= 1) out.push(L(`${how} takvim yaşının ${Math.round(b.delta)} yıl üzerinde.`, `${how} ${yrs(Math.round(b.delta))} above your calendar age.`));
+  else out.push(L(`${how} takvim yaşınla neredeyse aynı.`, `${how} almost the same as your calendar age.`));
+  if (b.method !== "phenoage") out.push(L("Kan tahlili eklersen biyolojik yaşın klinik olarak doğrulanmış PhenoAge yöntemiyle hesaplanır.", "Add a blood test and your biological age will be calculated with the clinically validated PhenoAge method."));
   const worst = [...b.factors].sort((x, y) => y.years - x.years)[0];
   const best = [...b.factors].sort((x, y) => x.years - y.years)[0];
-  if (best && best.years < 0) out.push(`En güçlü yanın ${lowerLabel(best.label)}: yaklaşık ${Math.abs(best.years).toLocaleString("tr")} yıllık avantaj (${best.source}).`);
-  if (worst && worst.years > 0.3) out.push(`${worst.label} yaklaşık ${worst.years.toLocaleString("tr")} yıl ekliyor; geliştirmeye en açık alan bu (${worst.source}).`);
+  if (best && best.years < 0) out.push(L(`En güçlü yanın ${lower(best.label)}: yaklaşık ${n(Math.abs(best.years))} yıllık avantaj (${best.source}).`, `Your strongest area is ${lower(best.label)}: about a ${n(Math.abs(best.years))}-year advantage (${best.source}).`));
+  if (worst && worst.years > 0.3) out.push(L(`${worst.label} yaklaşık ${n(worst.years)} yıl ekliyor; geliştirmeye en açık alan bu (${worst.source}).`, `${worst.label} adds about ${n(worst.years)} years; this is your biggest opportunity (${worst.source}).`));
   const months = Math.max(1, Math.round((a.period.days - 30) / 30));
-  if (t.rhr != null && Math.abs(t.rhr) >= 1) out.push(`Dinlenik nabzın son ${months} ayda ${Math.abs(t.rhr).toLocaleString("tr")} bpm ${t.rhr < 0 ? "düştü" : "yükseldi"}.`);
-  if (m.sleepH != null && m.sleepH < 7) out.push(`Son 30 günde ortalama ${fmtH(m.sleepH)} uyuyorsun; 7 saatin altı toparlanmayı yavaşlatır.`);
-  if (a.recovery) out.push(`Bugünkü toparlanma skorun %${a.recovery.score}: ${a.recovery.label.toLocaleLowerCase("tr")}.`);
-  if (!p.ageKnown) out.push("Verinde doğum tarihi yoktu; hesaplamada 35 yaş varsayıldı. Seçeneklerden yaşını girersen sonuç netleşir.");
+  if (t.rhr != null && Math.abs(t.rhr) >= 1) out.push(L(`Dinlenik nabzın son ${months} ayda ${n(Math.abs(t.rhr))} bpm ${t.rhr < 0 ? "düştü" : "yükseldi"}.`, `Your resting heart rate ${t.rhr < 0 ? "dropped" : "rose"} by ${n(Math.abs(t.rhr))} bpm over the last ${months} month${months === 1 ? "" : "s"}.`));
+  if (m.sleepH != null && m.sleepH < 7) out.push(L(`Son 30 günde ortalama ${fmtH(m.sleepH)} uyuyorsun; 7 saatin altı toparlanmayı yavaşlatır.`, `You've averaged ${fmtH(m.sleepH, "en")} of sleep over the last 30 days; less than 7 hours slows recovery.`));
+  if (a.recovery) out.push(L(`Bugünkü toparlanma skorun %${a.recovery.score}: ${a.recovery.label.toLocaleLowerCase("tr")}.`, `Your recovery score today is ${a.recovery.score}%: ${lower(a.recovery.label)}.`));
+  if (!p.ageKnown) out.push(L("Verinde doğum tarihi yoktu; hesaplamada 35 yaş varsayıldı. Seçeneklerden yaşını girersen sonuç netleşir.", "Your data had no date of birth, so an age of 35 was assumed. Enter your age in the options for a more precise result."));
   return out.slice(0, 6);
 }
 

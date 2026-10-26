@@ -7,7 +7,7 @@
 
 const Anthropic = require("@anthropic-ai/sdk");
 const { UserError } = require("./ingest");
-const { LAB_CATALOG, normalizeLabValues, flag } = require("./labs");
+const { LAB_CATALOG, labCatalog, normalizeLabValues, flag } = require("./labs");
 
 const MODEL = "claude-opus-5-5";
 const DAILY_LIMIT = Number(process.env.LAB_READER_DAILY_LIMIT || 10);
@@ -112,7 +112,8 @@ function matchUnit(key, raw) {
 }
 
 /** Modelin çıktısını kataloğa göre doğrular; her satır için durum: ok | unit | implausible */
-function toDraft(out) {
+function toDraft(out, lang = "tr") {
+  const labels = Object.fromEntries(labCatalog(lang).map((m) => [m.key, m.label]));
   const items = [];
   const seen = new Set();
   for (const r of out.results || []) {
@@ -121,7 +122,7 @@ function toDraft(out) {
     seen.add(r.key);
     const unit = matchUnit(r.key, r.unit);
     const item = {
-      key: r.key, label: meta.label, nameInReport: String(r.nameInReport || "").slice(0, 80),
+      key: r.key, label: labels[r.key], nameInReport: String(r.nameInReport || "").slice(0, 80),
       value: r.value, unit, unitInReport: r.unit || null, qualifier: r.qualifier || "",
       referenceRange: r.referenceRange ? String(r.referenceRange).slice(0, 40) : null,
       status: "ok", canonical: null, flag: null,
@@ -186,11 +187,11 @@ class LabReader {
     const day = new Date().toISOString().slice(0, 10);
     const u = this.usage.get(userId);
     const count = u && u.day === day ? u.count : 0;
-    if (count >= DAILY_LIMIT) throw new UserError(`Bugün en fazla ${DAILY_LIMIT} rapor okutulabilir. Yarın tekrar dene ya da değerleri elle gir.`);
+    if (count >= DAILY_LIMIT) throw new UserError("Bugün en fazla {n} rapor okutulabilir. Yarın tekrar dene ya da değerleri elle gir.", { n: DAILY_LIMIT });
     this.usage.set(userId, { day, count: count + 1 });
   }
 
-  async read(userId, buf) {
+  async read(userId, buf, lang = "tr") {
     if (!this.enabled) throw new UserError("Rapor okuma bu sunucuda yapılandırılmadı (ANTHROPIC_API_KEY eksik). Değerleri elle girebilirsin.");
     if (!buf.length) throw new UserError("Dosya boş.");
     if (buf.length > MAX_BYTES) throw new UserError("Dosya 15 MB'tan büyük. Yalnızca sonuç sayfalarını içeren bir PDF ya da fotoğraf yükle.");
@@ -210,7 +211,7 @@ class LabReader {
         role: "user",
         content: [
           { type: type.kind, source: { type: "base64", media_type: type.mediaType, data: buf.toString("base64") } },
-          { type: "text", text: `Bu laboratuvar raporunu oku. Katalog anahtarları:\n${CATALOG_TEXT}` },
+          { type: "text", text: `Bu laboratuvar raporunu oku. "summary" alanını ${lang === "en" ? "İngilizce (English)" : "Türkçe"} yaz. Katalog anahtarları:\n${CATALOG_TEXT}` },
         ],
       }],
     });
@@ -220,7 +221,7 @@ class LabReader {
     const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     let out;
     try { out = JSON.parse(text); } catch { throw new UserError("Rapor okunamadı. Daha net bir PDF ya da fotoğraf dene."); }
-    const draft = toDraft(out);
+    const draft = toDraft(out, lang);
     if (draft.documentType !== "lab_report") throw new UserError("Bu belge bir laboratuvar raporu gibi görünmüyor.");
     if (!draft.items.length && !draft.vitals.length) throw new UserError(draft.summary || "Raporda Biyokart'ın tanıdığı bir değer bulunamadı.");
     return draft;

@@ -9,6 +9,10 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const Anthropic = require("@anthropic-ai/sdk");
 const { UserError } = require("./ingest");
+const { t } = require("./i18n");
+
+// Uygulama dili her kullanıcı mesajının başına etiket olarak eklenir; sistem istemi sabit kalır (önbellek)
+const langTag = (lang) => (lang === "en" ? "[App language: English]" : "[Uygulama dili: Türkçe]");
 
 const MODEL = "claude-opus-5-5";
 const MAX_TOOL_ROUNDS = 8;
@@ -80,14 +84,14 @@ class ChatAgent {
     const day = new Date().toISOString().slice(0, 10);
     const u = this.usage.get(userId);
     const count = u && u.day === day ? u.count : 0;
-    if (count >= this.dailyLimit) throw new UserError(`Bugünkü mesaj sınırına (${this.dailyLimit}) ulaştın. Yarın devam edebilirsin.`);
+    if (count >= this.dailyLimit) throw new UserError("Bugünkü mesaj sınırına ({n}) ulaştın. Yarın devam edebilirsin.", { n: this.dailyLimit });
     this.usage.set(userId, { day, count: count + 1 });
   }
 
   /** Alt sınıflar araç adını çalıştırılacak işe çevirir */
   async runTool(name, input, handlers) {
     const fn = handlers[name];
-    if (!fn) throw new UserError(`Bilinmeyen araç: ${name}`);
+    if (!fn) throw new UserError("Bilinmeyen araç: {name}", { name });
     return fn(input);
   }
 
@@ -95,7 +99,7 @@ class ChatAgent {
    * Bir kullanıcı mesajını işler, araç döngüsünü tamamlar ve yanıtı döner.
    * Araç çıktısındaki { proposal } nesneleri yanıtla birlikte arayüze iletilir.
    */
-  async chat(userId, { conversationId, text }, handlers) {
+  async chat(userId, { conversationId, text, lang = "tr" }, handlers) {
     if (!this.enabled) throw new UserError("Bu özellik bu sunucuda yapılandırılmadı (ANTHROPIC_API_KEY eksik).");
     const message = String(text || "").trim().slice(0, 4000);
     if (!message) throw new UserError("Bir mesaj yaz.");
@@ -111,7 +115,7 @@ class ChatAgent {
       throw new UserError("Bu sohbet çok uzadı. Yeni bir sohbet başlat; verilerin yeni sohbette de okunur.");
     }
 
-    const messages = [...conv.messages, { role: "user", content: message }];
+    const messages = [...conv.messages, { role: "user", content: `${langTag(lang)}\n${message}` }];
     const proposals = [];
     let reply = "";
 
@@ -130,7 +134,7 @@ class ChatAgent {
       });
 
       if (res.stop_reason === "refusal") {
-        reply = "Bu isteğe yanıt veremiyorum. Sorunu farklı şekilde sorabilirsin.";
+        reply = t(lang, "Bu isteğe yanıt veremiyorum. Sorunu farklı şekilde sorabilirsin.");
         return this.finish(userId, data, conv, null, message, reply, proposals);
       }
 
@@ -140,7 +144,7 @@ class ChatAgent {
       if (res.stop_reason === "pause_turn") continue;
       if (res.stop_reason !== "tool_use") {
         reply = out || reply;
-        if (res.stop_reason === "max_tokens") reply += "\n\n(Yanıt uzunluk sınırında kesildi.)";
+        if (res.stop_reason === "max_tokens") reply += `\n\n${t(lang, "(Yanıt uzunluk sınırında kesildi.)")}`;
         return this.finish(userId, data, conv, messages, message, reply, proposals);
       }
 
@@ -161,7 +165,7 @@ class ChatAgent {
       }
       messages.push({ role: "user", content: results });
     }
-    reply = "Yanıtı tamamlayamadım; lütfen sorunu biraz daha daraltarak tekrar sor.";
+    reply = t(lang, "Yanıtı tamamlayamadım; lütfen sorunu biraz daha daraltarak tekrar sor.");
     return this.finish(userId, data, conv, messages, message, reply, proposals);
   }
 

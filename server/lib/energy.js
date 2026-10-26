@@ -9,6 +9,8 @@
 // - Sakin, düşük nabızlı dönemler biraz geri doldurur.
 // Bu bir tahmin modelidir; klinik bir ölçüm değildir. Katsayılar sade ve açıklanabilir tutulur.
 
+const { localParts, pick } = require("./i18n");
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const round = (v, d = 0) => Math.round(v * 10 ** d) / 10 ** d;
 const median = (arr) => {
@@ -107,32 +109,38 @@ function simulateDay(day, base, startLevel, endMin) {
   return { mode: "daily", level, timeline, totals };
 }
 
-function status(level) {
-  if (level >= 75) return { key: "full", label: "Dolu" };
-  if (level >= 50) return { key: "good", label: "İyi" };
-  if (level >= 25) return { key: "low", label: "Düşük" };
-  return { key: "empty", label: "Tükenmiş" };
+function status(level, L) {
+  if (level >= 75) return { key: "full", label: L("Dolu", "Full") };
+  if (level >= 50) return { key: "good", label: L("İyi", "Good") };
+  if (level >= 25) return { key: "low", label: L("Düşük", "Low") };
+  return { key: "empty", label: L("Tükenmiş", "Drained") };
 }
 
-function advice(level, totals, charge, isToday, forecast) {
-  if (!isToday) return "Bu gün tamamlandı; enerjin yatarken bu düzeydeydi.";
-  if (level >= 75) return totals.activity < 6 ? "Enerjin yüksek: zorlu bir antrenman ya da yoğun bir iş için iyi bir gün." : "Enerjin hâlâ yüksek; günün geri kalanını rahat taşırsın.";
-  if (level >= 50) return forecast != null && forecast < 25 ? "Bu tempoda akşama düşük kalabilirsin; öğleden sonra kısa bir mola ver." : "Dengeli bir gün: orta tempoda bir aktivite uygun.";
-  if (totals.stress > totals.activity && totals.stress > 6) return "Enerjinin önemli kısmı hareketsizken yüksek seyreden nabızla gitti. Birkaç dakikalık yavaş nefes ya da kısa bir yürüyüş iyi gelir.";
-  if (charge < 45) return "Gece yeterince dolmadı. Bugün yoğun antrenmanı ertele, akşam erken yat.";
-  return "Enerjin düşük: hafif hareket, bol su ve erken yatış önerilir.";
+function advice(level, totals, charge, isToday, forecast, L) {
+  if (!isToday) return L("Bu gün tamamlandı; enerjin yatarken bu düzeydeydi.", "This day is over; this was your energy at bedtime.");
+  if (level >= 75) return totals.activity < 6
+    ? L("Enerjin yüksek: zorlu bir antrenman ya da yoğun bir iş için iyi bir gün.", "Your energy is high: a good day for a hard workout or demanding work.")
+    : L("Enerjin hâlâ yüksek; günün geri kalanını rahat taşırsın.", "Your energy is still high; you'll comfortably carry the rest of the day.");
+  if (level >= 50) return forecast != null && forecast < 25
+    ? L("Bu tempoda akşama düşük kalabilirsin; öğleden sonra kısa bir mola ver.", "At this pace you may run low by evening; take a short break this afternoon.")
+    : L("Dengeli bir gün: orta tempoda bir aktivite uygun.", "A balanced day: moderate activity suits you.");
+  if (totals.stress > totals.activity && totals.stress > 6) return L("Enerjinin önemli kısmı hareketsizken yüksek seyreden nabızla gitti. Birkaç dakikalık yavaş nefes ya da kısa bir yürüyüş iyi gelir.", "Much of your energy went to an elevated heart rate while you were still. A few minutes of slow breathing or a short walk will help.");
+  if (charge < 45) return L("Gece yeterince dolmadı. Bugün yoğun antrenmanı ertele, akşam erken yat.", "You didn't recharge enough overnight. Postpone hard training today and go to bed early.");
+  return L("Enerjin düşük: hafif hareket, bol su ve erken yatış önerilir.", "Your energy is low: light movement, plenty of water and an early night are recommended.");
 }
 
 /**
  * Hesaptaki birleşik günlük veriden enerji bankası.
  * @param days combined().days (tarihe göre sıralı)
- * @param now hesap anı (test için); bugün Türkiye saatine göre belirlenir
+ * @param now hesap anı (test için)
+ * @param tz  kullanıcının saat dilimi; "bugün" ve "şimdi" buna göre belirlenir
+ * @param lang metinlerin dili (tr | en)
  */
-function energyBank(days, { now = new Date() } = {}) {
+function energyBank(days, { now = new Date(), tz = "Europe/Istanbul", lang = "tr" } = {}) {
+  const L = pick(lang);
   const withSleep = days.filter((d) => d.sleep && d.sleep.total);
   if (!withSleep.length) return null;
-  const todayKey = new Date(now.getTime() + 3 * 3600000).toISOString().slice(0, 10);
-  const nowMin = Math.floor(((now.getTime() + 3 * 3600000) % 86400000) / 60000);
+  const { date: todayKey, minutes: nowMin } = localParts(now, tz);
   const recent = days.slice(-15);
   const byDate = new Map(days.map((d) => [d.date, d]));
 
@@ -167,7 +175,7 @@ function energyBank(days, { now = new Date() } = {}) {
     mode: sim.mode,
     level,
     start: round(start),
-    status: status(level),
+    status: status(level, L),
     wakeAt: fmtClock(day.sleep.wake ?? DEFAULT_WAKE),
     bedAt: day.sleep.bed != null ? fmtClock(day.sleep.bed) : null,
     until: fmtClock(endMin),
@@ -180,7 +188,7 @@ function energyBank(days, { now = new Date() } = {}) {
       parts: Object.fromEntries(Object.entries(quality.parts).map(([k, v]) => [k, round(v * 100)])),
     } : null,
     forecast,
-    advice: advice(level, sim.totals, charge, isToday, forecast),
+    advice: advice(level, sim.totals, charge, isToday, forecast, L),
     history,
   };
 }

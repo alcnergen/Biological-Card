@@ -7,13 +7,14 @@ const crypto = require("node:crypto");
 const { analyze } = require("./analyze");
 const { render, TYPES } = require("./render");
 const { UserError } = require("./ingest");
+const { t } = require("./i18n");
 
 const STAGES = [
-  { key: "parse", label: "Kayıtlar ayrıştırılıyor ve doğrulanıyor", min: 5000 },
-  { key: "series", label: "Günlük seriler ve trendler çıkarılıyor", min: 6000 },
-  { key: "norms", label: "Yaş ve cinsiyet normlarıyla karşılaştırılıyor", min: 7000 },
-  { key: "design", label: "Kart tasarlanıyor", min: 6000 },
-  { key: "finish", label: "Son kontroller", min: 3000 },
+  { key: "parse", label: "Kayıtlar ayrıştırılıyor ve doğrulanıyor", labelEn: "Parsing and validating records", min: 5000 },
+  { key: "series", label: "Günlük seriler ve trendler çıkarılıyor", labelEn: "Building daily series and trends", min: 6000 },
+  { key: "norms", label: "Yaş ve cinsiyet normlarıyla karşılaştırılıyor", labelEn: "Comparing with age and sex norms", min: 7000 },
+  { key: "design", label: "Kart tasarlanıyor", labelEn: "Designing your card", min: 6000 },
+  { key: "finish", label: "Son kontroller", labelEn: "Final checks", min: 3000 },
 ];
 const REGEN_FROM = 2; // yeniden üretimde veri zaten hazır: normlardan başla
 const JOB_TTL = 60 * 60 * 1000;
@@ -72,7 +73,9 @@ class Jobs {
     this.jobs.set(job.id, job);
     this.run(job).catch((err) => {
       job.status = "error";
-      job.error = err instanceof UserError ? err.message : "Kart üretilirken beklenmeyen bir hata oluştu.";
+      // Hata şablon olarak saklanır; isteyen kişinin dilinde gösterilir
+      job.error = err instanceof UserError ? err.template : "Kart üretilirken beklenmeyen bir hata oluştu.";
+      job.errorParams = err instanceof UserError ? err.params : null;
       if (!(err instanceof UserError)) console.error("İş hatası:", err);
     });
     return job;
@@ -114,7 +117,7 @@ class Jobs {
     const r = job.rendered;
     job.result = {
       type: job.options.type,
-      typeLabel: TYPES[job.options.type].label,
+      typeLabel: job.options.lang === "en" ? TYPES[job.options.type].labelEn : TYPES[job.options.type].label,
       theme: r.theme,
       variant: job.variant,
       svg: r.svg,
@@ -140,7 +143,7 @@ class Jobs {
     job.stageIndex = STAGES.length;
   }
 
-  view(job) {
+  view(job, lang = "tr") {
     const stages = STAGES.slice(job.fromStage);
     const total = stages.reduce((a, s) => a + s.min, 0);
     let doneMs = 0;
@@ -154,13 +157,13 @@ class Jobs {
     return {
       id: job.id,
       status: job.status,
-      error: job.error,
+      error: job.error ? t(lang, job.error, job.errorParams) : null,
       progress,
       elapsedMs: Date.now() - job.createdAt,
       etaMs: job.status === "running" ? Math.max(0, Math.round((total - doneMs) * this.pace)) : 0,
       stages: stages.map((s, i) => {
         const idx = i + job.fromStage;
-        return { label: s.label, state: idx < job.stageIndex || job.status === "done" ? "done" : idx === job.stageIndex ? (job.status === "error" ? "error" : "active") : "pending" };
+        return { label: lang === "en" ? s.labelEn : s.label, state: idx < job.stageIndex || job.status === "done" ? "done" : idx === job.stageIndex ? (job.status === "error" ? "error" : "active") : "pending" };
       }),
       result: job.status === "done" ? job.result : null,
       savedCardId: job.savedCardId,

@@ -17,18 +17,28 @@ const THEMES = {
 const DEFAULT_THEME = { age: "amber", heart: "coral", sleep: "violet", recovery: "mint" };
 const THEME_ORDER = ["amber", "coral", "violet", "mint"];
 
+const { t } = require("./i18n");
+
+// Kart dili: render() çağrısı süresince ayarlanır (eşzamanlı çizim)
+let LANG = "tr";
+const L = (tr, en) => (LANG === "en" ? en : tr);
+
 const TYPES = {
-  age: { label: "Biyolojik yaş", tag: "BİYOLOJİK YAŞ" },
-  heart: { label: "Kalp sağlığı", tag: "KALP SAĞLIĞI" },
-  sleep: { label: "Uyku", tag: "UYKU" },
-  recovery: { label: "Toparlanma", tag: "TOPARLANMA" },
+  age: { label: "Biyolojik yaş", tag: "BİYOLOJİK YAŞ", labelEn: "Biological age", tagEn: "BIOLOGICAL AGE" },
+  heart: { label: "Kalp sağlığı", tag: "KALP SAĞLIĞI", labelEn: "Heart health", tagEn: "HEART HEALTH" },
+  sleep: { label: "Uyku", tag: "UYKU", labelEn: "Sleep", tagEn: "SLEEP" },
+  recovery: { label: "Toparlanma", tag: "TOPARLANMA", labelEn: "Recovery", tagEn: "RECOVERY" },
 };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const nf = (v, d = 0) => (v == null ? "—" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const nf = (v, d = 0) => (v == null ? "—" : Number(v).toLocaleString(LANG === "en" ? "en-US" : "tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const tagOf = (type) => L(TYPES[type].tag, TYPES[type].tagEn);
+const pct = (v) => (LANG === "en" ? `${v}%` : `%${v}`);
+const mins = (v) => `${v} ${L("dk", "min")}`;
 const signed = (v, d = 0) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${nf(Math.abs(v), d)}`);
 const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
-const fmtDate = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmtDate = (iso) => { const [y, m, d] = iso.split("-").map(Number); return LANG === "en" ? `${MONTHS_EN[m - 1]} ${d}, ${y}` : `${d} ${MONTHS[m - 1]} ${y}`; };
 
 function frame(t, { tag, title, sub, body }) {
   const tagW = tag.length * 8.6 + 40;
@@ -49,7 +59,7 @@ function frame(t, { tag, title, sub, body }) {
 ${body}
 <line x1="40" y1="680" x2="560" y2="680" stroke="#fff" stroke-opacity="0.1"/>
 <text x="40" y="712" font-size="14" font-weight="800" fill="#fff" fill-opacity="0.9">Biyokart</text>
-<text x="560" y="712" font-size="12" fill="#fff" fill-opacity="0.4" text-anchor="end">Tahmini değerlerdir · tıbbi teşhis değildir</text>
+<text x="560" y="712" font-size="12" fill="#fff" fill-opacity="0.4" text-anchor="end">${L("Tahmini değerlerdir · tıbbi teşhis değildir", "Estimates · not a medical diagnosis")}</text>
 </g>
 </svg>`;
 }
@@ -105,7 +115,7 @@ function ring(cx, cy, r, frac, color, width = 16) {
 }
 
 // Seri yoksa (örn. elle tek gün girildiyse) göstergeleri norm çubuklarıyla anlat
-function normBars(rows, t, { y = 220, label = "Yaşına göre karşılaştırma" } = {}) {
+function normBars(rows, t, { y = 220, label = L("Yaşına göre karşılaştırma", "Compared with your age") } = {}) {
   const usable = rows.filter((r) => r.value != null).slice(0, 4);
   if (!usable.length) return "";
   return `<text x="40" y="${y}" font-size="13" fill="#fff" fill-opacity="0.55">${esc(label)}</text>`
@@ -120,8 +130,8 @@ function normBars(rows, t, { y = 220, label = "Yaşına göre karşılaştırma"
 }
 
 function sub(a) {
-  const span = a.period.days > 1 ? `son ${a.period.days} gün` : fmtDate(a.period.to);
-  return `${a.source} · ${span}`;
+  const span = a.period.days > 1 ? L(`son ${a.period.days} gün`, `last ${a.period.days} days`) : fmtDate(a.period.to);
+  return `${t(LANG, a.source)} · ${span}`;
 }
 
 // --- Kart türleri -----------------------------------------------------------------
@@ -129,22 +139,22 @@ function sub(a) {
 function ageCard(a, t, variant) {
   const b = a.bioAge;
   const age = a.profile.age;
-  const title = b.delta <= -1 ? "Bedenin, takviminden genç" : b.delta >= 1 ? "Toparlanma payın var" : "Takvimle aynı ritimde";
-  const deltaTxt = `takvim yaşı ${age} · ${signed(Math.round(b.delta))}`;
+  const title = b.delta <= -1 ? L("Bedenin, takviminden genç", "Younger than the calendar says") : b.delta >= 1 ? L("Toparlanma payın var", "Room to recover") : L("Takvimle aynı ritimde", "In step with the calendar");
+  const deltaTxt = L(`takvim yaşı ${age} · ${signed(Math.round(b.delta))}`, `calendar age ${age} · ${signed(Math.round(b.delta))}`);
   const deltaColor = b.delta <= 0 ? "#3DDC97" : "#FFC266";
   let body;
   if (variant % 2 === 0) {
     const frac = Math.max(0.15, Math.min(0.95, b.value / (age + 15)));
     body = ring(300, 370, 140, frac, t.glow, 22) + ring(300, 370, 108, Math.min(0.95, age / (age + 15)), t.alt, 12)
       + `<text x="300" y="368" font-size="92" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing="-4">${Math.round(b.value)}</text>`
-      + `<text x="300" y="404" font-size="16" fill="#fff" fill-opacity="0.6" text-anchor="middle">biyolojik yaş</text>`
+      + `<text x="300" y="404" font-size="16" fill="#fff" fill-opacity="0.6" text-anchor="middle">${L("biyolojik yaş", "biological age")}</text>`
       + `<rect x="${300 - deltaTxt.length * 4.4 - 14}" y="422" width="${deltaTxt.length * 8.8 + 28}" height="30" rx="15" fill="${deltaColor}" fill-opacity="0.15"/>`
       + `<text x="300" y="442" font-size="14" font-weight="700" fill="${deltaColor}" text-anchor="middle">${esc(deltaTxt)}</text>`;
   } else {
     body = `<text x="40" y="270" font-size="112" font-weight="800" fill="#fff" letter-spacing="-5">${Math.round(b.value)}</text>`
-      + `<text x="${40 + String(Math.round(b.value)).length * 62 + 12}" y="270" font-size="18" fill="#fff" fill-opacity="0.6">biyolojik yaş</text>`
+      + `<text x="${40 + String(Math.round(b.value)).length * 62 + 12}" y="270" font-size="18" fill="#fff" fill-opacity="0.6">${L("biyolojik yaş", "biological age")}</text>`
       + `<text x="40" y="304" font-size="15" font-weight="700" fill="${deltaColor}">${esc(deltaTxt)}</text>`
-      + `<text x="40" y="350" font-size="13" fill="#fff" fill-opacity="0.55">Neler etkiliyor (yıl)</text>`
+      + `<text x="40" y="350" font-size="13" fill="#fff" fill-opacity="0.55">${L("Neler etkiliyor (yıl)", "What's driving it (years)")}</text>`
       + `<line x1="300" x2="300" y1="364" y2="${364 + b.factors.length * 34}" stroke="#fff" stroke-opacity="0.18"/>`
       + b.factors.slice(0, 5).map((f, i) => {
         const yy = 370 + i * 34;
@@ -156,78 +166,78 @@ function ageCard(a, t, variant) {
       }).join("");
   }
   const m = a.metrics;
-  body += stats([["VO₂ maks", nf(m.vo2, 1), "ml/kg"], ["Dinlenik nabız", nf(m.rhr), "bpm"], ["HRV", nf(m.hrv), "ms"]], t.glow);
-  const tag = b.method === "phenoage" ? "BİYOLOJİK YAŞ · KAN (PHENOAGE)" : "BİYOLOJİK YAŞ · SAAT VERİSİ";
+  body += stats([[L("VO₂ maks", "VO₂ max"), nf(m.vo2, 1), "ml/kg"], [L("Dinlenik nabız", "Resting HR"), nf(m.rhr), "bpm"], ["HRV", nf(m.hrv), "ms"]], t.glow);
+  const tag = b.method === "phenoage" ? L("BİYOLOJİK YAŞ · KAN (PHENOAGE)", "BIOLOGICAL AGE · BLOOD (PHENOAGE)") : L("BİYOLOJİK YAŞ · SAAT VERİSİ", "BIOLOGICAL AGE · WATCH DATA");
   return frame(t, { tag, title, sub: sub(a), body });
 }
 
 function heartCard(a, t, variant) {
   const h = a.heart;
   const tr = a.trend.rhr;
-  const title = tr != null && tr <= -1 ? `Kalbin ${nf(Math.abs(tr))} atım daha sakin`
-    : tr != null && tr >= 1 ? "Kalbin biraz yorgun" : h.level ? `Kardiyo kapasite: ${h.level}` : "Kalbinin ritmi";
+  const title = tr != null && tr <= -1 ? L(`Kalbin ${nf(Math.abs(tr))} atım daha sakin`, `Your heart is ${nf(Math.abs(tr))} beats calmer`)
+    : tr != null && tr >= 1 ? L("Kalbin biraz yorgun", "Your heart is a little tired") : h.level ? L(`Kardiyo kapasite: ${h.level}`, `Cardio capacity: ${h.level}`) : L("Kalbinin ritmi", "Your heart's rhythm");
   let body = variant % 2 === 0
-    ? lineChart(h.rhrSeries, { x: 40, y: 240, w: 520, h: 220, color: t.glow, label: "Dinlenik nabız · haftalık ortalama (bpm)" })
-    : lineChart(h.hrvSeries, { x: 40, y: 330, w: 520, h: 150, color: t.glow, label: "HRV · haftalık ortalama (ms)" });
+    ? lineChart(h.rhrSeries, { x: 40, y: 240, w: 520, h: 220, color: t.glow, label: L("Dinlenik nabız · haftalık ortalama (bpm)", "Resting heart rate · weekly average (bpm)") })
+    : lineChart(h.hrvSeries, { x: 40, y: 330, w: 520, h: 150, color: t.glow, label: L("HRV · haftalık ortalama (ms)", "HRV · weekly average (ms)") });
   if (variant % 2 === 1 && body) {
     body = `<text x="40" y="262" font-size="96" font-weight="800" fill="#fff" letter-spacing="-4">${nf(h.rhr)}</text>`
-      + `<text x="${40 + String(h.rhr ?? "—").length * 54 + 12}" y="262" font-size="18" fill="#fff" fill-opacity="0.6">bpm dinlenik</text>` + body;
+      + `<text x="${40 + String(h.rhr ?? "—").length * 54 + 12}" y="262" font-size="18" fill="#fff" fill-opacity="0.6">${L("bpm dinlenik", "bpm resting")}</text>` + body;
   }
   if (!body) {
     const age = a.profile.age;
     const m = a.metrics;
     body = normBars([
-      { label: "Dinlenik nabız", value: m.rhr, text: `${nf(m.rhr)} bpm`, frac: m.rhr ? (90 - m.rhr) / 45 : 0 },
+      { label: L("Dinlenik nabız", "Resting heart rate"), value: m.rhr, text: `${nf(m.rhr)} bpm`, frac: m.rhr ? (90 - m.rhr) / 45 : 0 },
       { label: "HRV", value: m.hrv, text: `${nf(m.hrv)} ms`, frac: m.hrv ? m.hrv / (Math.max(20, 72 - 0.8 * age) * 1.6) : 0 },
-      { label: "VO₂ maks", value: m.vo2, text: `${nf(m.vo2, 1)}`, frac: m.vo2 ? m.vo2 / 60 : 0 },
-    ], t, { label: "Yaş ortalamasına göre (çubuk ne kadar uzunsa o kadar iyi)" });
+      { label: L("VO₂ maks", "VO₂ max"), value: m.vo2, text: `${nf(m.vo2, 1)}`, frac: m.vo2 ? m.vo2 / 60 : 0 },
+    ], t, { label: L("Yaş ortalamasına göre (çubuk ne kadar uzunsa o kadar iyi)", "Against your age average (longer bar is better)") });
   }
-  body += stats([["Dinlenik nabız", nf(h.rhr), "bpm"], ["Değişim", signed(tr), "bpm"], ["Kardiyo", h.level || "—", ""]], t.glow);
-  return frame(t, { tag: TYPES.heart.tag, title, sub: sub(a), body });
+  body += stats([[L("Dinlenik nabız", "Resting HR"), nf(h.rhr), "bpm"], [L("Değişim", "Change"), signed(tr), "bpm"], [L("Kardiyo", "Cardio"), h.level || "—", ""]], t.glow);
+  return frame(t, { tag: tagOf("heart"), title, sub: sub(a), body });
 }
 
 function sleepCard(a, t, variant) {
   const s = a.sleep;
   if (!s) {
     return frame(t, {
-      tag: TYPES.sleep.tag, title: "Uyku verisi bulunamadı", sub: sub(a),
-      body: `<text x="40" y="320" font-size="18" fill="#fff" fill-opacity="0.7">Saatini gece takıp tekrar dene ya da</text><text x="40" y="348" font-size="18" fill="#fff" fill-opacity="0.7">uyku içeren bir dışa aktarma yükle.</text>`,
+      tag: tagOf("sleep"), title: L("Uyku verisi bulunamadı", "No sleep data found"), sub: sub(a),
+      body: `<text x="40" y="320" font-size="18" fill="#fff" fill-opacity="0.7">${L("Saatini gece takıp tekrar dene ya da", "Wear your watch overnight and try again,")}</text><text x="40" y="348" font-size="18" fill="#fff" fill-opacity="0.7">${L("uyku içeren bir dışa aktarma yükle.", "or upload an export that includes sleep.")}</text>`,
     });
   }
   const n = s.lastNight;
-  const title = n.score >= 85 ? "Harika bir gece" : n.score >= 70 ? "Dinlendirici bir gece" : "Kısa kalan bir gece";
+  const title = n.score >= 85 ? L("Harika bir gece", "A great night") : n.score >= 70 ? L("Dinlendirici bir gece", "A restful night") : L("Kısa kalan bir gece", "A short night");
   let body = "";
   if (variant % 2 === 0 && n.staged) {
     // Son gecenin evre dağılımı
-    const parts = [["Derin", n.deep, t.glow], ["REM", n.rem, t.alt], ["Hafif", n.core, "#5B8CFF"], ["Uyanık", n.awake, "#FFC266"]].filter((p) => p[1] > 0);
+    const parts = [[L("Derin", "Deep"), n.deep, t.glow], ["REM", n.rem, t.alt], [L("Hafif", "Light"), n.core, "#5B8CFF"], [L("Uyanık", "Awake"), n.awake, "#FFC266"]].filter((p) => p[1] > 0);
     const total = parts.reduce((x, p) => x + p[1], 0);
     let x = 40;
-    body += `<text x="40" y="220" font-size="13" fill="#fff" fill-opacity="0.55">Son gece · ${esc(fmtDate(n.date))}</text>`;
-    body += `<text x="40" y="290" font-size="64" font-weight="800" fill="#fff" letter-spacing="-2">${esc(fmtH(n.total / 60))}</text>`;
+    body += `<text x="40" y="220" font-size="13" fill="#fff" fill-opacity="0.55">${L("Son gece", "Last night")} · ${esc(fmtDate(n.date))}</text>`;
+    body += `<text x="40" y="290" font-size="64" font-weight="800" fill="#fff" letter-spacing="-2">${esc(fmtH(n.total / 60, LANG))}</text>`;
     parts.forEach(([, v, c], i) => {
       const w = (v / total) * 520;
       body += `<rect x="${x.toFixed(1)}" y="316" width="${Math.max(2, w - 4).toFixed(1)}" height="22" rx="7" fill="${c}"/>`;
       x += w;
       void i;
     });
-    body += parts.map(([l, v, c], i) => `<circle cx="${48 + i * 130}" cy="364" r="6" fill="${c}"/><text x="${60 + i * 130}" y="369" font-size="13" fill="#fff" fill-opacity="0.75">${l} ${Math.round(v)} dk</text>`).join("");
+    body += parts.map(([l, v, c], i) => `<circle cx="${48 + i * 130}" cy="364" r="6" fill="${c}"/><text x="${60 + i * 130}" y="369" font-size="13" fill="#fff" fill-opacity="0.75">${l} ${mins(Math.round(v))}</text>`).join("");
     body += nightBars(s.series, t, 410, 120);
   } else {
-    body += `<text x="40" y="220" font-size="13" fill="#fff" fill-opacity="0.55">7 gecelik ortalama</text>`;
-    body += `<text x="40" y="300" font-size="72" font-weight="800" fill="#fff" letter-spacing="-3">${esc(fmtH(s.avgH))}</text>`;
+    body += `<text x="40" y="220" font-size="13" fill="#fff" fill-opacity="0.55">${L("7 gecelik ortalama", "7-night average")}</text>`;
+    body += `<text x="40" y="300" font-size="72" font-weight="800" fill="#fff" letter-spacing="-3">${esc(fmtH(s.avgH, LANG))}</text>`;
     body += nightBars(s.series, t, 340, 190);
   }
-  body += stats([["Uyku skoru", nf(s.score), "/100"], ["Derin uyku", n.staged ? `${n.deep} dk` : "—", ""], ["REM", n.staged ? `${n.rem} dk` : "—", ""]], t.glow);
-  return frame(t, { tag: TYPES.sleep.tag, title, sub: sub(a), body });
+  body += stats([[L("Uyku skoru", "Sleep score"), nf(s.score), "/100"], [L("Derin uyku", "Deep sleep"), n.staged ? mins(n.deep) : "—", ""], ["REM", n.staged ? mins(n.rem) : "—", ""]], t.glow);
+  return frame(t, { tag: tagOf("sleep"), title, sub: sub(a), body });
 }
 
 function nightBars(series, t, y, h) {
   if (!series.length) return "";
   const max = Math.max(9, ...series.map((s) => s.h));
   const bw = 520 / 14;
-  return `<text x="40" y="${y}" font-size="13" fill="#fff" fill-opacity="0.55">Son ${series.length} gece (saat)</text>`
+  return `<text x="40" y="${y}" font-size="13" fill="#fff" fill-opacity="0.55">${L(`Son ${series.length} gece (saat)`, `Last ${series.length} nights (hours)`)}</text>`
     + `<line x1="40" x2="560" y1="${(y + 16 + h - (7 / max) * h).toFixed(1)}" y2="${(y + 16 + h - (7 / max) * h).toFixed(1)}" stroke="#fff" stroke-opacity="0.25" stroke-dasharray="4 6"/>`
-    + `<text x="560" y="${(y + 10 + h - (7 / max) * h).toFixed(1)}" font-size="11" fill="#fff" fill-opacity="0.45" text-anchor="end">7 sa</text>`
+    + `<text x="560" y="${(y + 10 + h - (7 / max) * h).toFixed(1)}" font-size="11" fill="#fff" fill-opacity="0.45" text-anchor="end">${L("7 sa", "7 h")}</text>`
     + series.map((s, i) => {
       const bh = (s.h / max) * h;
       const x = 40 + i * bw + 4;
@@ -238,10 +248,10 @@ function nightBars(series, t, y, h) {
 function recoveryCard(a, t, variant) {
   const r = a.recovery;
   if (!r) {
-    return frame(t, { tag: TYPES.recovery.tag, title: "Toparlanma hesaplanamadı", sub: sub(a), body: `<text x="40" y="320" font-size="18" fill="#fff" fill-opacity="0.7">HRV, nabız ya da uyku verisi gerekli.</text>` });
+    return frame(t, { tag: tagOf("recovery"), title: L("Toparlanma hesaplanamadı", "Recovery couldn't be calculated"), sub: sub(a), body: `<text x="40" y="320" font-size="18" fill="#fff" fill-opacity="0.7">${L("HRV, nabız ya da uyku verisi gerekli.", "HRV, heart rate or sleep data is needed.")}</text>` });
   }
   const col = (s) => (s == null ? "#555" : s >= 70 ? "#3DDC97" : s >= 45 ? "#FFC266" : "#FF5E57");
-  const dayName = (iso) => ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"][new Date(`${iso}T12:00:00`).getDay()];
+  const dayName = (iso) => (LANG === "en" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"])[new Date(`${iso}T12:00:00`).getDay()];
   let body = "";
   if (variant % 2 === 0) {
     const step = r.week.length > 1 ? 420 / (r.week.length - 1) : 0;
@@ -256,24 +266,25 @@ function recoveryCard(a, t, variant) {
       + `<text x="64" y="456" font-size="14" fill="#fff" fill-opacity="0.6">${esc(recoveryNote(r))}</text>`;
   } else {
     body += ring(300, 350, 130, r.score / 100, col(r.score), 24)
-      + `<text x="300" y="360" font-size="86" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing="-3">%${r.score}</text>`
+      + `<text x="300" y="360" font-size="86" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing="-3">${pct(r.score)}</text>`
       + `<text x="300" y="398" font-size="16" fill="${col(r.score)}" font-weight="700" text-anchor="middle">${esc(r.label)}</text>`;
   }
-  body += stats([["Toparlanma", `%${r.score}`, ""], ["HRV", nf(a.metrics.hrv), "ms"], ["Uyku borcu", r.sleepDebt == null ? "—" : nf(r.sleepDebt), r.sleepDebt == null ? "" : "dk"]], col(r.score));
-  return frame(t, { tag: TYPES.recovery.tag, title: "Haftanın ritmi", sub: sub(a), body });
+  body += stats([[L("Toparlanma", "Recovery"), pct(r.score), ""], ["HRV", nf(a.metrics.hrv), "ms"], [L("Uyku borcu", "Sleep debt"), r.sleepDebt == null ? "—" : nf(r.sleepDebt), r.sleepDebt == null ? "" : L("dk", "min")]], col(r.score));
+  return frame(t, { tag: tagOf("recovery"), title: L("Haftanın ritmi", "Your week's rhythm"), sub: sub(a), body });
 }
 
 function recoveryNote(r) {
   const bits = [];
-  if (r.hrvVsBase != null) bits.push(`HRV ortalamanın %${Math.abs(r.hrvVsBase)} ${r.hrvVsBase >= 0 ? "üzerinde" : "altında"}`);
-  if (r.sleepDebt != null) bits.push(r.sleepDebt < 30 ? "uyku borcun yok" : `uyku borcun ${r.sleepDebt} dk`);
-  return bits.length ? `${bits.join(", ")}.` : "Son günlerin verisine göre hesaplandı.";
+  if (r.hrvVsBase != null) bits.push(L(`HRV ortalamanın %${Math.abs(r.hrvVsBase)} ${r.hrvVsBase >= 0 ? "üzerinde" : "altında"}`, `HRV ${Math.abs(r.hrvVsBase)}% ${r.hrvVsBase >= 0 ? "above" : "below"} average`));
+  if (r.sleepDebt != null) bits.push(r.sleepDebt < 30 ? L("uyku borcun yok", "no sleep debt") : L(`uyku borcun ${r.sleepDebt} dk`, `sleep debt ${r.sleepDebt} min`));
+  return bits.length ? `${bits.join(", ")}.` : L("Son günlerin verisine göre hesaplandı.", "Calculated from recent days' data.");
 }
 
 const RENDERERS = { age: ageCard, heart: heartCard, sleep: sleepCard, recovery: recoveryCard };
 
-function render(analysis, { type, theme = "auto", variant = 0 }) {
+function render(analysis, { type, theme = "auto", variant = 0, lang = analysis.lang || "tr" }) {
   if (!RENDERERS[type]) throw new Error(`Bilinmeyen kart türü: ${type}`);
+  LANG = lang === "en" ? "en" : "tr";
   let key = THEMES[theme] ? theme : DEFAULT_THEME[type];
   // "Otomatik" temada yeniden üretim renk paletini de değiştirir
   if (!THEMES[theme] && variant >= 2) key = THEME_ORDER[(THEME_ORDER.indexOf(key) + Math.floor(variant / 2)) % THEME_ORDER.length];
@@ -284,10 +295,10 @@ function render(analysis, { type, theme = "auto", variant = 0 }) {
 // Panel kartı için başlık ve öne çıkan değer
 function summary(a, type) {
   switch (type) {
-    case "age": return { title: `Biyolojik yaş ${Math.round(a.bioAge.value)}`, headline: `${signed(Math.round(a.bioAge.delta))} yıl` };
-    case "heart": return { title: `Dinlenik nabız ${nf(a.heart.rhr)} bpm`, headline: a.heart.level || "Kalp" };
-    case "sleep": return { title: a.sleep ? `Uyku ${fmtH(a.sleep.avgH)}` : "Uyku", headline: a.sleep ? `Skor ${a.sleep.score}` : "—" };
-    default: return { title: a.recovery ? `Toparlanma %${a.recovery.score}` : "Toparlanma", headline: a.recovery ? a.recovery.label : "—" };
+    case "age": return { title: L(`Biyolojik yaş ${Math.round(a.bioAge.value)}`, `Biological age ${Math.round(a.bioAge.value)}`), headline: L(`${signed(Math.round(a.bioAge.delta))} yıl`, `${signed(Math.round(a.bioAge.delta))} years`) };
+    case "heart": return { title: L(`Dinlenik nabız ${nf(a.heart.rhr)} bpm`, `Resting HR ${nf(a.heart.rhr)} bpm`), headline: a.heart.level || L("Kalp", "Heart") };
+    case "sleep": return { title: a.sleep ? L(`Uyku ${fmtH(a.sleep.avgH)}`, `Sleep ${fmtH(a.sleep.avgH, "en")}`) : L("Uyku", "Sleep"), headline: a.sleep ? L(`Skor ${a.sleep.score}`, `Score ${a.sleep.score}`) : "—" };
+    default: return { title: a.recovery ? L(`Toparlanma %${a.recovery.score}`, `Recovery ${a.recovery.score}%`) : L("Toparlanma", "Recovery"), headline: a.recovery ? a.recovery.label : "—" };
   }
 }
 
