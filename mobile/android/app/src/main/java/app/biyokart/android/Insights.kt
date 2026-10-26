@@ -283,6 +283,7 @@ private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: (
                 BigButton(if (main.syncing) "Eşitleniyor…" else "Şimdi eşitle") { main.syncNow() }
             }
             else -> {
+                s.optJSONObject("energy")?.let { EnergyPanel(it) }
                 BioAge(s)
                 Metrics(s)
                 s.optJSONArray("findings")?.takeIf { it.length() > 0 }?.let { Findings(it) }
@@ -309,6 +310,37 @@ private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: (
             }
         }
         vm.error?.let { Text(it, color = Color(0xFFFFB0AB)) }
+    }
+}
+
+/** Enerji bankası: pil göstergesi, gün içi eğri ve öneri */
+@Composable
+private fun EnergyPanel(e: JSONObject) {
+    val level = e.optDouble("level").toFloat()
+    val color = if (level >= 50) SuccessColor else if (level >= 25) WarningColor else CoralColor
+    val points = e.optJSONArray("timeline")?.let { arr -> List(arr.length()) { i -> arr.getJSONObject(i).let { it.optDouble("t").toFloat() to it.optDouble("level").toFloat() } } }.orEmpty()
+    Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Enerji bankası", color = Color.White, fontWeight = FontWeight.Bold)
+            Text(e.optJSONObject("status")?.optString("label").orEmpty(), color = MutedColor, fontWeight = FontWeight.Bold)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.weight(1f).height(44.dp).border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(4.dp)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((level / 100f).coerceIn(0.03f, 1f)).background(color, RoundedCornerShape(7.dp)))
+            }
+            Text("%${level.toInt()}", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        if (points.size > 1) {
+            Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+                val t0 = points.first().first
+                val t1 = points.last().first.coerceAtLeast(t0 + 1f)
+                val pts = points.map { (t, v) -> androidx.compose.ui.geometry.Offset((t - t0) / (t1 - t0) * size.width, (1f - v / 100f) * size.height) }
+                for (i in 1 until pts.size) drawLine(Color(0xFF3987E5), pts[i - 1], pts[i], strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            }
+        }
+        val forecast = e.optDouble("forecast").takeIf { !it.isNaN() }
+        Text("${e.optString("wakeAt")}'de %${e.optDouble("start").toInt()} ile uyandın" + (forecast?.let { " · 22:00'de tahminen %${it.toInt()}" } ?: ""), color = MutedColor, fontSize = 13.sp)
+        Text(e.optString("advice"), color = Color.White, fontSize = 15.sp)
     }
 }
 

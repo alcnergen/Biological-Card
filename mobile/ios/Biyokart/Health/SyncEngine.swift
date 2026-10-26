@@ -60,6 +60,30 @@ actor SyncEngine {
             byKey[event.key] = counts
         }
         let nights = try await health.sleepNights(from: calendar.date(byAdding: .hour, value: -12, to: start)!, to: end)
+
+        // Enerji bankası için son 7 günün saatlik nabız, adım ve aktif enerjisi
+        let hourlyStart = max(start, calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: end))!)
+        var hourly: [String: [Int: HourPayload]] = [:]
+        for metric in HealthKitService.metrics where ["hr", "steps", "energy"].contains(metric.key) {
+            for (day, hours) in try await health.hourly(metric, from: hourlyStart, to: end) {
+                for (h, v) in hours {
+                    var item = hourly[day, default: [:]][h] ?? HourPayload(h: h)
+                    switch metric.key {
+                    case "hr": item.hr = v.rounded()
+                    case "steps": item.steps = v.rounded()
+                    default: item.energy = v.rounded()
+                    }
+                    hourly[day, default: [:]][h] = item
+                }
+            }
+        }
+        let clock: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = .current
+            f.dateFormat = "HH:mm"
+            return f
+        }()
         if !nights.isEmpty { withData.insert("sleep") }
 
         var dates = Set<String>()
@@ -90,7 +114,10 @@ actor SyncEngine {
                 d.deep_min = n.deep.rounded()
                 d.rem_min = n.rem.rounded()
                 d.awake_min = n.awake.rounded()
+                d.wake = n.wake.map { clock.string(from: $0) }
+                d.bed = n.bed.map { clock.string(from: $0) }
             }
+            if let hours = hourly[date] { d.hours = hours.values.sorted { $0.h < $1.h } }
             return d
         }
 

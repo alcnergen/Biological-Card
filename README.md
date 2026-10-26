@@ -56,6 +56,22 @@ Her katsayı hakemli bir yayından gelir. Kaynaklar `server/lib/science.js` içi
 
 Biyokart tanı koymaz; bu her ekranda belirtilir.
 
+## Enerji bankası
+
+Gün boyunca 0-100 arası bir enerji düzeyi (`server/lib/energy.js`). Panelin Genel bakış ekranında, telefon uygulamalarının Bugün ekranında ve saat görünümünde gösterilir.
+
+- **Gece dolar.** Dolum doygunlaşan bir eğridir: `seviye = 100 − (100 − akşamki seviye) · e^(−k · uyku saati)`, `k = 0,05 + 0,30 · kalite`. Uyku kalitesi dört bileşenden oluşur:
+  - HRV ve dinlenik nabzın kişinin 30 günlük ortancasına göre durumu
+  - derin + REM uykunun payı
+  - uyku verimliliği
+- **Gündüz harcanır**, her saat için ayrı ayrı:
+  - uyanık kalmanın temel maliyeti
+  - hareket (aktif kalori; yoksa adımdan tahmin)
+  - hareketle açıklanamayan yüksek nabız (stres yükü)
+- **Sakin anlar biraz geri doldurur:** dinlenik nabza yakın, hareketsiz saatler.
+- Telefon uygulamaları son 7 günün **saatlik** nabız, adım ve enerji verisini, uyanış ve yatış saatiyle gönderir. Saatlik veri yoksa günlük toplamlardan yaklaşık bir hesap yapılır.
+- Bu açıklanabilir bir tahmin modelidir; klinik olarak doğrulanmış bir ölçüm değildir.
+
 ## Sayfalar
 
 | Yol | İçerik |

@@ -22,6 +22,11 @@
   function build(data) {
     const s = data.stats;
     const out = [];
+    // Enerji bankası ilk göstergedir: saate bakınca "ne kadar enerjim var" sorusunun cevabı
+    if (data.energy) {
+      const e = data.energy;
+      out.push({ label: "Enerji", value: e.level, unit: "%", meta: e.forecast != null ? `${e.label} · 22:00 %${e.forecast}` : e.label, frac: e.level / 100, color: e.level >= 50 ? "#3ddc97" : e.level >= 25 ? "#ffc266" : "#ff5e57" });
+    }
     if (s.bioAge) {
       const d = Math.round(s.bioAge.delta);
       out.push({ label: "Biyolojik yaş", value: Math.round(s.bioAge.value), unit: "", meta: d === 0 ? "takvimle aynı" : `${d < 0 ? "−" : "+"}${Math.abs(d)} yıl`, frac: Math.min(1, s.bioAge.value / 80), color: d <= 0 ? "#3ddc97" : "#ffc266" });

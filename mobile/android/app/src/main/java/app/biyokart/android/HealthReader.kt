@@ -14,7 +14,9 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
+import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import org.json.JSONArray
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import org.json.JSONObject
@@ -115,6 +117,27 @@ class HealthReader(private val context: Context) {
             }
         }
 
+        // Enerji bankası için son 7 günün saatlik nabız, adım ve aktif enerjisi
+        val hourlyMetrics = metrics - RestingHeartRateRecord.BPM_AVG
+        if (hourlyMetrics.isNotEmpty()) {
+            val hourlyStart = maxOf(start, end.minusDays(6))
+            val hourlyRange = TimeRangeFilter.between(hourlyStart.atStartOfDay(), end.plusDays(1).atStartOfDay())
+            val hourly = sortedMapOf<String, JSONArray>()
+            val groups = client.aggregateGroupByDuration(
+                AggregateGroupByDurationRequest(metrics = hourlyMetrics, timeRangeFilter = hourlyRange, timeRangeSlicer = Duration.ofHours(1))
+            )
+            for (g in groups) {
+                val local = g.startTime.atZone(g.zoneOffset)
+                val r = g.result
+                val item = JSONObject().put("h", local.hour)
+                if (has("hr")) r[HeartRateRecord.BPM_AVG]?.let { item.put("hr", it) }
+                if (has("steps")) r[StepsRecord.COUNT_TOTAL]?.let { item.put("steps", it) }
+                if (has("energy")) r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { item.put("energy", Math.round(it.inKilocalories)) }
+                if (item.length() > 1) hourly.getOrPut(local.toLocalDate().toString()) { JSONArray() }.put(item)
+            }
+            for ((date, arr) in hourly) day(LocalDate.parse(date)).put("hours", arr)
+        }
+
         if (has("hrv")) {
             readAll(HeartRateVariabilityRmssdRecord::class, range)
                 .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
@@ -154,12 +177,19 @@ class HealthReader(private val context: Context) {
         }
 
         if (has("sleep")) {
-            data class Night(var deep: Double = 0.0, var rem: Double = 0.0, var core: Double = 0.0, var awake: Double = 0.0, var unstaged: Double = 0.0)
+            data class Night(
+                var deep: Double = 0.0, var rem: Double = 0.0, var core: Double = 0.0, var awake: Double = 0.0, var unstaged: Double = 0.0,
+                var bed: java.time.ZonedDateTime? = null, var wake: java.time.ZonedDateTime? = null,
+            )
             val nights = mutableMapOf<LocalDate, Night>()
             for (s in readAll(SleepSessionRecord::class, range)) {
                 countOrigin(s.metadata.dataOrigin.packageName)
                 val date = s.endTime.atZone(s.endZoneOffset ?: zone).toLocalDate()
                 val n = nights.getOrPut(date) { Night() }
+                val bedAt = s.startTime.atZone(s.startZoneOffset ?: zone)
+                val wakeAt = s.endTime.atZone(s.endZoneOffset ?: zone)
+                if (n.bed == null || bedAt.isBefore(n.bed)) n.bed = bedAt
+                if (n.wake == null || wakeAt.isAfter(n.wake)) n.wake = wakeAt
                 if (s.stages.isEmpty()) {
                     n.unstaged += Duration.between(s.startTime, s.endTime).toMinutes().toDouble()
                     continue
@@ -178,7 +208,10 @@ class HealthReader(private val context: Context) {
                 val staged = n.deep + n.rem + n.core
                 val total = staged + n.unstaged
                 if (total <= 0) continue
+                val clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
                 day(date).put("sleep_min", total).put("deep_min", n.deep).put("rem_min", n.rem).put("awake_min", n.awake)
+                n.wake?.let { day(date).put("wake", it.format(clock)) }
+                n.bed?.let { day(date).put("bed", it.format(clock)) }
             }
         }
 

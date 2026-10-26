@@ -6,6 +6,18 @@ struct Summary: Decodable {
     struct Profile: Decodable { let age: Double; let sexLabel: String; let ageKnown: Bool }
     struct Factor: Decodable, Identifiable { let key: String; let label: String; let years: Double; var id: String { key } }
     struct BioAge: Decodable { let value: Double; let delta: Double; let method: String?; let methodLabel: String?; let factors: [Factor] }
+    struct Energy: Decodable {
+        struct Status: Decodable { let key: String; let label: String }
+        struct Point: Decodable { let t: Double; let level: Double }
+        let level: Double
+        let start: Double
+        let isToday: Bool
+        let status: Status
+        let wakeAt: String
+        let forecast: Double?
+        let advice: String
+        let timeline: [Point]
+    }
     struct Finding: Decodable, Identifiable { let id: String; let severity: String; let area: String; let title: String; let detail: String }
     struct Metrics: Decodable { let rhr: Double?; let hrv: Double?; let vo2: Double?; let sleepH: Double?; let steps: Double? }
     struct Trend: Decodable { let rhr: Double?; let hrv: Double?; let bio: Double? }
@@ -26,6 +38,7 @@ struct Summary: Decodable {
     let heart: Heart?
     let insights: [String]?
     let findings: [Finding]?
+    let energy: Energy?
 }
 
 struct CardMeta: Decodable, Identifiable, Hashable {

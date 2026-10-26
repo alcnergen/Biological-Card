@@ -49,6 +49,9 @@ class HealthStore {
     }
     const dates = Object.keys(src.days).sort();
     for (const old of dates.slice(0, Math.max(0, dates.length - MAX_DAYS))) delete src.days[old];
+    // Saatlik veri yalnızca son 7 gün için saklanır
+    const hourlyFrom = dates.length ? new Date(Date.parse(dates[dates.length - 1]) - 6 * 86400000).toISOString().slice(0, 10) : null;
+    for (const date of dates) if (date < hourlyFrom && src.days[date]?.hours) delete src.days[date].hours;
     src.records = Object.values(src.days).reduce((a, d) => a + (d.n || 0), 0);
     src.updatedAt = new Date().toISOString();
     h.sources[key] = src;
@@ -91,6 +94,7 @@ class HealthStore {
       const cur = merged.get(date) || { date, ...Object.fromEntries(METRICS.map((k) => [k, null])), sleep: null, events: null };
       for (const m of METRICS) if (d[m] != null) cur[m] = d[m];
       if (d.sleep) cur.sleep = d.sleep;
+      if (d.hours) cur.hours = d.hours;
       if (d.events) {
         cur.events = { ...(cur.events || {}) };
         for (const [k, n] of Object.entries(d.events)) cur.events[k] = Math.max(cur.events[k] || 0, n);

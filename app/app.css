@@ -1455,3 +1455,41 @@ textarea.input { font: inherit; font-size: 15px; line-height: 1.5; resize: verti
 .field-note { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .lab-grid .field.is-warn .field-note { color: var(--st-watch); }
 @media (max-width: 520px) { .lab-result details ul { columns: 1; } }
+
+/* Enerji bankası */
+.energy { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); gap: 24px; padding: clamp(20px, 3vw, 28px); border-radius: var(--radius-lg); border: 1px solid var(--border); background: radial-gradient(110% 130% at 0% 0%, rgba(57, 135, 229, 0.12), transparent 55%), var(--surface); }
+.energy[hidden] { display: none; }
+.energy__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
+.energy__head h2 { font-size: 20px; }
+.energy__gauge { display: flex; align-items: center; gap: 18px; margin-top: 18px; }
+.battery { position: relative; flex: 1; max-width: 240px; height: 56px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.35); padding: 4px; }
+.battery::after { content: ""; position: absolute; right: -9px; top: 50%; width: 6px; height: 20px; transform: translateY(-50%); border-radius: 0 4px 4px 0; background: rgba(255, 255, 255, 0.35); }
+.battery__fill { display: block; height: 100%; min-width: 4px; border-radius: 9px; transition: width 0.8s var(--ease); }
+.battery--full .battery__fill, .battery--good .battery__fill { background: var(--st-good); }
+.battery--low .battery__fill { background: var(--st-watch); }
+.battery--empty .battery__fill { background: var(--st-urgent); }
+.energy__value { display: grid; gap: 2px; }
+.energy__value strong { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.energy__status { font-size: 14px; font-weight: 700; color: var(--muted); }
+.energy__sub { margin-top: 14px; color: var(--muted); font-size: 14px; }
+.energy__sub strong { color: var(--text); }
+.energy__advice { margin-top: 8px; font-size: 15px; line-height: 1.55; }
+.energy__items { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 8px; }
+.energy__items li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.energy__items strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.energy__ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: rgba(255, 255, 255, 0.06); }
+.energy__ic svg { width: 16px; height: 16px; }
+.energy__ic--in svg { color: var(--success); }
+.energy__ic--out svg { color: var(--muted); }
+.energy__chart { margin: 0; padding: 0; background: none; border: 0; }
+.energy__chart .chart__svg { margin-top: 0; }
+.chart__svg .area { fill: rgba(57, 135, 229, 0.14); }
+.energy__history { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.energy__history .chart__svg { margin-top: 6px; }
+.dumbbell line { stroke: rgba(255, 255, 255, 0.28); stroke-width: 2; }
+.dumbbell__start { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
+.dumbbell__end { fill: var(--surface); stroke: var(--s1); stroke-width: 2; }
+.sw--hollow { background: transparent; border: 2px solid var(--s1); border-radius: 50%; width: 10px; height: 10px; box-sizing: border-box; }
+@media (max-width: 960px) { .energy { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .energy { margin-top: 20px; } .energy__value strong { font-size: 34px; } }
+.chart__note .sw + .sw, .chart__note .sw--ref { margin-left: 10px; }

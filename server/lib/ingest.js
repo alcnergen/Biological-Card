@@ -57,6 +57,9 @@ const COLUMN_ALIASES = {
   afib: ["afib_events", "irregular_rhythm_events", "afib"],
   lowHr: ["low_hr_events", "low_heart_rate_events"],
   highHr: ["high_hr_events", "high_heart_rate_events"],
+  hours: ["hours", "hourly", "saatlik"],
+  wake: ["wake", "wake_time", "uyanis", "uyanış"],
+  bed: ["bed", "bed_time", "sleep_start", "yatis", "yatış"],
 };
 const ALIAS_LOOKUP = new Map();
 for (const [key, names] of Object.entries(COLUMN_ALIASES)) names.forEach((n) => ALIAS_LOOKUP.set(n, key));
@@ -82,6 +85,23 @@ function toDateKey(v) {
   return null;
 }
 
+// "2026-09-14 06:58:12 +0300" → yerel saat (6) ve günün dakikası (418)
+const localHour = (s) => { const m = String(s || "").match(/^\d{4}-\d{2}-\d{2}[ T](\d{2}):(\d{2})/); return m ? Number(m[1]) : null; };
+const localMinute = (s) => { const m = String(s || "").match(/^\d{4}-\d{2}-\d{2}[ T](\d{2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+// "07:15" ya da 435 → 435
+const toMinuteOfDay = (v) => {
+  if (typeof v === "number") return v >= -720 && v < 1440 ? Math.round(v) : null;
+  const m = String(v || "").match(/^(\d{1,2}):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+// 18:00'den sonra biten uyku bir sonraki sabahın uykusudur
+const SLEEP_DAY_CUTOFF = 18 * 60;
+const nextDay = (date) => new Date(Date.parse(`${date}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
+// Saatlik veri yalnızca son günler için tutulur (enerji bankası gün içi eğrisi)
+const HOURLY_DAYS = 7;
+
 function parseAppleDate(s) {
   // "2026-09-14 06:58:12 +0300" → Date
   const m = String(s || "").match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ([+-]\d{2})(\d{2})$/);
@@ -100,7 +120,7 @@ class Collector {
   day(date) {
     let d = this.days.get(date);
     if (!d) {
-      d = { avg: {}, hrMin: null, mins: {}, counts: {}, sums: { steps: new Map(), energy: new Map() }, sleep: new Map() };
+      d = { avg: {}, hrMin: null, mins: {}, counts: {}, sums: { steps: new Map(), energy: new Map() }, sleep: new Map(), hours: new Map(), wake: null, bed: null };
       this.days.set(date, d);
     }
     return d;
@@ -147,6 +167,22 @@ class Collector {
     m.set(source, (m.get(source) || 0) + value);
   }
 
+  /** Saatlik kova: nabız ortalaması, adım ve aktif enerji (kaynak başına toplanır, en yüksek tek kaynak alınır) */
+  addHour(date, hour, metric, value, source = "veri") {
+    if (hour == null || hour < 0 || hour > 23 || !Number.isFinite(value)) return;
+    const d = this.day(date);
+    let h = d.hours.get(hour);
+    if (!h) { h = { hr: [0, 0], steps: new Map(), energy: new Map() }; d.hours.set(hour, h); }
+    if (metric === "hr") { h.hr[0] += value; h.hr[1] += 1; } else h[metric].set(source, (h[metric].get(source) || 0) + value);
+  }
+
+  /** Uykudan uyanış ve yatış saati (uyanılan günün gece yarısına göre dakika; yatış önceki akşamsa negatif) */
+  noteSleepWindow(date, bedMin, wakeMin) {
+    const d = this.day(date);
+    if (wakeMin != null && (d.wake == null || wakeMin > d.wake)) d.wake = wakeMin;
+    if (bedMin != null && (d.bed == null || bedMin < d.bed)) d.bed = bedMin;
+  }
+
   addSleep(date, stage, minutes, source = "veri") {
     const d = this.day(date);
     const s = d.sleep.get(source) || { deep: 0, rem: 0, core: 0, awake: 0, inBed: 0 };
@@ -189,12 +225,36 @@ class Collector {
       this.addSleep(date, "awake", awake);
       used = true;
     }
+    if (Array.isArray(row.hours)) {
+      for (const h of row.hours.slice(0, 24)) {
+        const hour = toNumber(h && (h.h ?? h.hour));
+        if (hour == null) continue;
+        const hr = toNumber(h.hr ?? h.heart_rate);
+        const st = toNumber(h.steps);
+        const en = toNumber(h.energy ?? h.active_energy);
+        if (hr != null && hr > 25 && hr < 230) this.addHour(date, hour, "hr", hr);
+        if (st != null && st >= 0) this.addHour(date, hour, "steps", st);
+        if (en != null && en >= 0) this.addHour(date, hour, "energy", en);
+        used = true;
+      }
+    }
+    const wake = toMinuteOfDay(row.wake);
+    const bed = toMinuteOfDay(row.bed);
+    if (wake != null || bed != null) this.noteSleepWindow(date, bed != null && wake != null && bed > wake ? bed - 1440 : bed, wake);
     if (used) this.count(date);
   }
 
   finalize(sourceFallback) {
-    const days = [...this.days.keys()].sort().map((date) => {
+    const keys = [...this.days.keys()].sort();
+    const hourlyFrom = keys.length ? new Date(Date.parse(keys[keys.length - 1]) - (HOURLY_DAYS - 1) * 86400000).toISOString().slice(0, 10) : null;
+    const days = keys.map((date) => {
       const d = this.days.get(date);
+      const maxOf = (m) => (m.size ? Math.max(...m.values()) : null);
+      const hours = date >= hourlyFrom && d.hours.size
+        ? [...d.hours.entries()].sort((a, b) => a[0] - b[0]).map(([h, v]) => ({
+          h, hr: v.hr[1] ? Math.round(v.hr[0] / v.hr[1]) : null, steps: maxOf(v.steps) != null ? Math.round(maxOf(v.steps)) : null, energy: maxOf(v.energy) != null ? Math.round(maxOf(v.energy)) : null,
+        }))
+        : null;
       const avg = (k) => (d.avg[k] ? d.avg[k][0] / d.avg[k][1] : null);
       // Telefon + saat aynı adımı iki kez sayar; en yüksek tek kaynağı al
       const maxSource = (m) => (m.size ? Math.max(...m.values()) : null);
@@ -220,7 +280,8 @@ class Collector {
         vo2: avg("vo2"),
         steps: maxSource(d.sums.steps),
         energy: maxSource(d.sums.energy),
-        sleep: sleep && sleep.total > 0 ? sleep : null,
+        sleep: sleep && sleep.total > 0 ? { ...sleep, wake: d.wake, bed: d.bed } : null,
+        ...(hours ? { hours } : {}),
       };
     });
     const sourceName = [...this.sources.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || sourceFallback;
@@ -257,17 +318,39 @@ function handleAppleTag(col, tag, attrText) {
     const minutes = (end - start) / 60000;
     date = toDateKey(a.endDate);
     if (!date || !(minutes > 0) || minutes > 24 * 60) return;
+    // Gece yarısından önce biten parçalar (ör. 23:00-23:40) uyanılan güne, yani ertesi güne aittir
+    let endMin = localMinute(a.endDate);
+    if (endMin != null && endMin >= SLEEP_DAY_CUTOFF) {
+      date = nextDay(date);
+      endMin -= 1440;
+    }
     col.addSleep(date, stage, minutes, source);
+    if (stage !== "awake" && stage !== "inBed" && endMin != null) col.noteSleepWindow(date, Math.round(endMin - minutes), endMin);
   } else {
     let value = toNumber(a.value);
     date = toDateKey(a.startDate);
     if (value == null || !date) return;
     if (metric === "spo2" && value <= 1) value *= 100; // Apple oranı 0-1 arasında yazar
-    if (metric === "steps" || metric === "energy") col.addSum(metric, date, value, source);
-    else col.addAvg(metric, date, value);
+    if (metric === "steps" || metric === "energy") {
+      col.addSum(metric, date, value, source);
+      spreadOverHours(col, metric, a.startDate, a.endDate, date, value, source);
+    } else col.addAvg(metric, date, value);
+    if (metric === "hr") col.addHour(date, localHour(a.startDate), "hr", value);
   }
   col.count(date);
   col.countSource(source);
+}
+
+// Birden çok saate yayılan adım/enerji kaydını saatlere orantılı dağıt (ör. 08:00-22:00 tek enerji kaydı)
+function spreadOverHours(col, metric, startStr, endStr, date, value, source) {
+  const start = localMinute(startStr);
+  let end = localMinute(endStr);
+  if (start == null) return;
+  if (end == null || toDateKey(endStr) !== date || end <= start) end = start + 1;
+  for (let h = Math.floor(start / 60); h <= Math.min(23, Math.floor((end - 1) / 60)); h++) {
+    const overlap = Math.min(end, (h + 1) * 60) - Math.max(start, h * 60);
+    if (overlap > 0) col.addHour(date, h, metric, (value * overlap) / (end - start), source);
+  }
 }
 
 function appleParser(col) {
@@ -426,6 +509,9 @@ function parseHealthAutoExport(col, metrics) {
         const total = toNumber(p.totalSleep) ?? deep + rem + core + asleep;
         if (!core) core = Math.max(0, total - deep - rem);
         if (!date || !(total > 0)) continue;
+        const wakeMin = localMinute(p.sleepEnd || p.inBedEnd);
+        const bedMin = localMinute(p.sleepStart || p.inBedStart);
+        if (wakeMin != null) col.noteSleepWindow(date, bedMin != null ? (bedMin > wakeMin ? bedMin - 1440 : bedMin) : null, wakeMin);
         col.addSleep(date, "deep", deep * 60, source);
         col.addSleep(date, "rem", rem * 60, source);
         col.addSleep(date, "core", core * 60, source);
@@ -443,6 +529,7 @@ function parseHealthAutoExport(col, metrics) {
           const avg = toNumber(p.Avg ?? p.avg ?? p.qty);
           if (avg == null) continue;
           col.addAvg("hr", date, avg);
+          col.addHour(date, localHour(p.date), "hr", avg);
           const min = toNumber(p.Min ?? p.min);
           if (min != null) col.noteHrMin(date, min);
         } else {
@@ -450,8 +537,10 @@ function parseHealthAutoExport(col, metrics) {
           if (v == null) continue;
           if (key === "energy" && kj) v /= 4.184;
           if (key === "spo2" && v <= 1) v *= 100;
-          if (key === "steps" || key === "energy") col.addSum(key, date, v, source);
-          else col.addAvg(key, date, v);
+          if (key === "steps" || key === "energy") {
+            col.addSum(key, date, v, source);
+            col.addHour(date, localHour(p.date), key, v, source);
+          } else col.addAvg(key, date, v);
         }
       }
       col.count(date);

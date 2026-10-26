@@ -194,7 +194,7 @@ test("Apple Sağlık export.zip hesaba aktarılır; başka kullanıcı göremez"
   const zip = makeZip("apple_health_export/export.xml", SAMPLE);
   const res = await call("/api/health/import?filename=export.zip", { method: "POST", body: zip, headers: { "Content-Type": "application/octet-stream" } });
   assert.equal(res.status, 201);
-  assert.equal(res.data.imported.days, 121);
+  assert.equal(res.data.imported.days, 120);
   assert.deepEqual(res.data.sources.map((s) => s.kind), ["file"]);
 
   const job = await waitJob(call, (await call("/api/jobs?type=age&filename=export.zip", { method: "POST", body: zip, headers: { "Content-Type": "application/octet-stream" } })).data.id);

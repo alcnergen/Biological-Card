@@ -79,6 +79,7 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if let s = cards.summary, !s.empty {
+                        if let e = s.energy { EnergyCard(energy: e) }
                         BioAgeCard(summary: s)
                         MetricGrid(summary: s)
                         if let findings = s.findings, !findings.isEmpty { FindingsCard(findings: findings) }
@@ -235,6 +236,63 @@ private struct FactorsCard: View {
                         .foregroundStyle(f.years <= 0 ? Theme.success : Color(red: 1, green: 0.76, blue: 0.4))
                 }
             }
+        }
+    }
+}
+
+/// Enerji bankası: pil göstergesi, gün içi eğri ve öneri
+private struct EnergyCard: View {
+    let energy: Summary.Energy
+    private var color: Color {
+        energy.level >= 50 ? Theme.success : energy.level >= 25 ? Color(red: 0.98, green: 0.70, blue: 0.10) : Color(red: 0.82, green: 0.23, blue: 0.23)
+    }
+    var body: some View {
+        Card {
+            HStack {
+                Text("Enerji bankası").font(.headline)
+                Spacer()
+                Text(energy.status.label).font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+            }
+            HStack(spacing: 14) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.35), lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 7).fill(color)
+                            .frame(width: max(6, (geo.size.width - 8) * energy.level / 100))
+                            .padding(4)
+                    }
+                }
+                .frame(height: 44)
+                Text("%\(Int(energy.level))").font(.system(size: 34, weight: .heavy)).monospacedDigit()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Enerji yüzde \(Int(energy.level)), \(energy.status.label)")
+            EnergyLine(points: energy.timeline).frame(height: 70)
+            Text("\(energy.wakeAt)'de %\(Int(energy.start)) ile uyandın" + (energy.forecast.map { " · 22:00'de tahminen %\(Int($0))" } ?? ""))
+                .font(.footnote).foregroundStyle(Theme.muted)
+            Text(energy.advice).font(.subheadline)
+        }
+    }
+}
+
+private struct EnergyLine: View {
+    let points: [Summary.Energy.Point]
+
+    private func path(in size: CGSize) -> Path {
+        var p = Path()
+        guard let first = points.first, let last = points.last, last.t > first.t else { return p }
+        func pt(_ e: Summary.Energy.Point) -> CGPoint {
+            CGPoint(x: (e.t - first.t) / (last.t - first.t) * size.width, y: (1 - e.level / 100) * size.height)
+        }
+        p.move(to: pt(first))
+        for e in points.dropFirst() { p.addLine(to: pt(e)) }
+        return p
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            path(in: geo.size)
+                .stroke(Color(red: 0.22, green: 0.53, blue: 0.90), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
     }
 }

@@ -39,6 +39,7 @@
       B.state.summary = summary;
       B.renderStats();
       renderHealth();
+      renderEnergy();
     } catch (err) {
       care.loaded.health = false;
       $("#health-body").innerHTML = `<div class="empty"><h3>Yüklenemedi</h3><p>${esc(err.message)}</p></div>`;
@@ -305,6 +306,158 @@
         if (d) { e.preventDefault(); show(idx + d); }
       });
     });
+  }
+
+  // ---------- Enerji bankası ----------
+  // Gece uykuyla dolan, gün içinde hareket ve stresle harcanan 0-100 arası enerji düzeyi.
+  // Telefonda dar bir çizim alanı kullanılır ki yazılar okunur boyutta kalsın
+  let ENERGY_W = 640;
+  const ENERGY_H = 170, EP = { l: 30, r: 12, t: 10, b: 22 };
+  const clock = (t) => { const m = ((Math.round(t) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+
+  function renderEnergy() {
+    const el = $("#energy-card");
+    const e = care.summary && !care.summary.empty ? care.summary.energy : null;
+    if (!e) { el.hidden = true; return; }
+    ENERGY_W = window.innerWidth < 720 ? 360 : 640;
+    const signedPts = (v, sign) => `${sign}${nf(Math.abs(v))}`;
+    const items = [
+      ["moon", "Uyku şarjı", e.charge.sleep, "+"],
+      ["leaf", "Sakin anlar", e.charge.rest, "+"],
+      ["age", "Uyanık kalmak", e.drain.base, "−"],
+      ["bolt", "Hareket", e.drain.activity, "−"],
+      ["pulse", "Stres yükü", e.drain.stress, "−"],
+    ].filter(([, , v], i) => i < 3 || v >= 1);
+    el.hidden = false;
+    el.innerHTML = `
+      <div class="energy__main">
+        <div class="energy__head">
+          <h2 id="energy-title">Enerji bankası</h2>
+          <span class="muted-note">${e.isToday ? `Bugün ${esc(e.until)} itibarıyla` : `${esc(new Date(`${e.date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "long" }))} · gün sonu`}</span>
+        </div>
+        <div class="energy__gauge">
+          <div class="battery battery--${esc(e.status.key)}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${e.level}" aria-label="Enerji düzeyi">
+            <span class="battery__fill" style="width:${e.level}%"></span>
+          </div>
+          <div class="energy__value"><strong>%${nf(e.level)}</strong><span class="energy__status">${esc(e.status.label)}</span></div>
+        </div>
+        <p class="energy__sub">${esc(e.wakeAt)}'de <strong>%${nf(e.start)}</strong> ile uyandın${e.forecast != null ? ` · bu tempoda 22:00'de <strong>%${nf(e.forecast)}</strong>` : ""}</p>
+        <p class="energy__advice">${esc(e.advice)}</p>
+        <ul class="energy__items">${items.map(([ic, label, v, sign]) => `<li><span class="energy__ic energy__ic--${sign === "+" ? "in" : "out"}">${icon(ic)}</span><span>${label}</span><strong>${signedPts(v, sign)}</strong></li>`).join("")}</ul>
+      </div>
+      <figure class="energy__chart chart" data-energy>
+        ${energyChartSvg(e)}
+        <div class="chart__tip" hidden></div>
+        <figcaption class="chart__note"><i class="sw sw--s1"></i>Enerji düzeyi${e.forecast != null ? ' <i class="sw sw--ref"></i>tahmin' : ""}${e.mode === "daily" ? " · saatlik veri olmadığı için günlük toplamlardan yaklaşık" : ""}</figcaption>
+        ${energyHistoryHtml(e.history)}
+      </figure>`;
+    wireEnergyChart(el, e);
+  }
+
+  function energyDomain(e) {
+    const t0 = e.timeline[0].t;
+    const tEnd = Math.max(e.timeline[e.timeline.length - 1].t, e.forecast != null ? 22 * 60 : 0);
+    return { t0, t1: Math.max(tEnd, t0 + 60) };
+  }
+
+  function energyChartSvg(e) {
+    const { t0, t1 } = energyDomain(e);
+    const x = (t) => EP.l + ((t - t0) / (t1 - t0)) * (ENERGY_W - EP.l - EP.r);
+    const y = (v) => EP.t + (1 - v / 100) * (ENERGY_H - EP.t - EP.b);
+    const pts = e.timeline.map((p) => `${x(p.t).toFixed(1)},${y(p.level).toFixed(1)}`);
+    const last = e.timeline[e.timeline.length - 1];
+    const grid = [0, 25, 50, 75, 100].map((v) => `<line class="grid" x1="${EP.l}" x2="${ENERGY_W - EP.r}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${EP.l - 6}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`).join("");
+    const ticks = [];
+    const every = ENERGY_W < 500 ? 360 : 180;
+    for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) ticks.push(`<text class="axis" x="${x(t)}" y="${ENERGY_H - 6}" text-anchor="middle">${clock(t)}</text>`);
+    const fc = e.forecast != null ? `<line class="ref" x1="${x(last.t)}" y1="${y(last.level)}" x2="${x(22 * 60)}" y2="${y(e.forecast)}"/>` : "";
+    return `<svg class="chart__svg" viewBox="0 0 ${ENERGY_W} ${ENERGY_H}" role="img" aria-label="Gün içindeki enerji düzeyi: ${esc(e.wakeAt)}'de %${e.start}, şu an %${e.level}">
+      ${grid}${ticks.join("")}
+      <path class="area" d="M${x(e.timeline[0].t)},${y(0)}L${pts.join("L")}L${x(last.t)},${y(0)}Z"/>
+      <path class="line line--s1" d="M${pts.join("L")}"/>
+      ${fc}
+      <circle class="dot dot--s1" cx="${x(last.t)}" cy="${y(last.level)}" r="5"/>
+      <line class="crosshair" x1="0" x2="0" y1="${EP.t}" y2="${ENERGY_H - EP.b}" style="display:none"/>
+      <rect class="hit" x="${EP.l}" y="0" width="${ENERGY_W - EP.l - EP.r}" height="${ENERGY_H}" tabindex="0" aria-label="Saatleri incelemek için ok tuşlarını kullan"/>
+    </svg>`;
+  }
+
+  function wireEnergyChart(root, e) {
+    const fig = $("[data-energy]", root);
+    const svg = $("svg", fig);
+    const hit = $(".hit", svg);
+    const cross = $(".crosshair", svg);
+    const tip = $(".chart__tip", fig);
+    const { t0, t1 } = energyDomain(e);
+    const tl = e.timeline;
+    let idx = tl.length - 1;
+    const xOf = (t) => EP.l + ((t - t0) / (t1 - t0)) * (ENERGY_W - EP.l - EP.r);
+    const show = (i) => {
+      idx = Math.max(0, Math.min(tl.length - 1, i));
+      const p = tl[idx];
+      cross.setAttribute("x1", xOf(p.t));
+      cross.setAttribute("x2", xOf(p.t));
+      cross.style.display = "";
+      tip.replaceChildren();
+      const head = document.createElement("div");
+      head.className = "chart__tip-head";
+      head.textContent = p.time;
+      const row = document.createElement("div");
+      const sw = document.createElement("i");
+      sw.className = "sw sw--s1";
+      const val = document.createElement("strong");
+      val.textContent = `%${p.level}`;
+      row.append(sw, val);
+      tip.append(head, row);
+      tip.hidden = false;
+      const box = svg.getBoundingClientRect();
+      const figBox = fig.getBoundingClientRect();
+      const px = box.left - figBox.left + (xOf(p.t) / ENERGY_W) * box.width;
+      tip.style.left = `${px + 14 + tip.offsetWidth < figBox.width - 8 ? px + 14 : Math.max(8, px - 14 - tip.offsetWidth)}px`;
+      tip.style.top = `${box.top - figBox.top + 4}px`;
+    };
+    const hide = () => { cross.style.display = "none"; tip.hidden = true; };
+    hit.addEventListener("pointermove", (ev) => {
+      const box = svg.getBoundingClientRect();
+      const t = t0 + ((((ev.clientX - box.left) / box.width) * ENERGY_W - EP.l) / (ENERGY_W - EP.l - EP.r)) * (t1 - t0);
+      let best = 0;
+      tl.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(tl[best].t - t)) best = i; });
+      show(best);
+    });
+    hit.addEventListener("pointerleave", hide);
+    hit.addEventListener("focus", () => show(idx));
+    hit.addEventListener("blur", hide);
+    hit.addEventListener("keydown", (ev) => {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+      if (d) { ev.preventDefault(); show(idx + d); }
+    });
+  }
+
+  // Son 15 gün: sabah dolumu → gün sonu (dambıl çizimi)
+  function energyHistoryHtml(history) {
+    if (!history || history.length < 3) return "";
+    const W = ENERGY_W, H = ENERGY_W < 500 ? 110 : 92, L = 30, R = 12, T = 8, Bm = 18;
+    const labelEvery = W < 500 ? 5 : 3;
+    const step = (W - L - R) / history.length;
+    const y = (v) => T + (1 - v / 100) * (H - T - Bm);
+    const marks = history.map((d, i) => {
+      const cx = L + step * (i + 0.5);
+      const day = new Date(`${d.date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+      return `<g class="dumbbell"><title>${esc(day)}: sabah %${d.start} → gün sonu %${d.end}</title>
+        <line x1="${cx}" x2="${cx}" y1="${y(d.start)}" y2="${y(d.end)}"/>
+        <circle class="dumbbell__start" cx="${cx}" cy="${y(d.start)}" r="4"/>
+        <circle class="dumbbell__end" cx="${cx}" cy="${y(d.end)}" r="4"/>
+        ${(history.length - 1 - i) % labelEvery === 0 ? `<text class="axis" x="${cx}" y="${H - 4}" text-anchor="middle">${esc(day)}</text>` : ""}
+      </g>`;
+    }).join("");
+    const grid = [0, 50, 100].map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`).join("");
+    return `<div class="energy__history">
+      <div class="chart__legend"><span><i class="sw sw--s1"></i>Sabah (uyanınca)</span><span><i class="sw sw--hollow"></i>Gün sonu</span></div>
+      <svg class="chart__svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Son ${history.length} günün sabah ve gün sonu enerji düzeyleri">${grid}${marks}</svg>
+      <details class="chart__table"><summary>Tablo olarak gör</summary><table><thead><tr><th>Gün</th><th>Sabah</th><th>Gün sonu</th></tr></thead><tbody>${
+        [...history].reverse().map((d) => `<tr><td>${esc(new Date(`${d.date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "short" }))}</td><td>%${d.start}</td><td>%${d.end}</td></tr>`).join("")
+      }</tbody></table></details>
+    </div>`;
   }
 
   // ---------- Kan tahlilleri ----------

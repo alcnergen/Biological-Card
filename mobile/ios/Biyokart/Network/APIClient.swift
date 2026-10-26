@@ -34,6 +34,14 @@ struct IngestResponse: Decodable {
     let records: Int
 }
 
+/// Bir saatin özeti (enerji bankası için)
+struct HourPayload: Encodable {
+    let h: Int
+    var hr: Double?
+    var steps: Double?
+    var energy: Double?
+}
+
 /// Sunucuya gönderilen günlük özet. Boş alanlar JSON'a yazılmaz.
 struct DayPayload: Encodable {
     let date: String
@@ -55,6 +63,9 @@ struct DayPayload: Encodable {
     var afib_events: Double?
     var low_hr_events: Double?
     var high_hr_events: Double?
+    var wake: String?
+    var bed: String?
+    var hours: [HourPayload]?
 }
 
 struct SyncPayload: Encodable {

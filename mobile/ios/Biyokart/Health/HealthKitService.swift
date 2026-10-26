@@ -131,8 +131,44 @@ final class HealthKitService {
         }
     }
 
+    /// Saatlik istatistik (enerji bankası için): gün → saat → değer
+    func hourly(_ metric: Metric, from start: Date, to end: Date) async throws -> [String: [Int: Double]] {
+        let type = HKQuantityType(metric.identifier)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKStatisticsCollectionQuery(
+                quantityType: type,
+                quantitySamplePredicate: predicate,
+                options: metric.options,
+                anchorDate: Calendar.current.startOfDay(for: start),
+                intervalComponents: DateComponents(hour: 1)
+            )
+            query.initialResultsHandler = { _, results, error in
+                if let error {
+                    if let hk = error as? HKError, hk.code == .errorNoData || hk.code == .errorAuthorizationDenied {
+                        continuation.resume(returning: [:])
+                    } else {
+                        continuation.resume(throwing: error)
+                    }
+                    return
+                }
+                var out: [String: [Int: Double]] = [:]
+                results?.enumerateStatistics(from: start, to: end) { stats, _ in
+                    let quantity = metric.options.contains(.cumulativeSum) ? stats.sumQuantity() : stats.averageQuantity()
+                    guard let quantity else { return }
+                    let hour = Calendar.current.component(.hour, from: stats.startDate)
+                    out[Self.dayKey(stats.startDate), default: [:]][hour] = quantity.doubleValue(for: metric.unit)
+                }
+                continuation.resume(returning: out)
+            }
+            store.execute(query)
+        }
+    }
+
     struct SleepNight {
         var deep = 0.0, rem = 0.0, core = 0.0, awake = 0.0, inBed = 0.0
+        var bed: Date?
+        var wake: Date?
         var asleep: Double { deep + rem + core }
     }
 
@@ -155,13 +191,16 @@ final class HealthKitService {
             guard let value = HKCategoryValueSleepAnalysis(rawValue: s.value) else { continue }
             let minutes = s.endDate.timeIntervalSince(s.startDate) / 60
             guard minutes > 0, minutes < 24 * 60 else { continue }
-            let day = Self.dayKey(s.endDate)
+            // 18:00'den sonra biten uyku parçası ertesi sabahın uykusudur
+            let endHour = Calendar.current.component(.hour, from: s.endDate)
+            let day = Self.dayKey(endHour >= 18 ? s.endDate.addingTimeInterval(86400) : s.endDate)
             let source = s.sourceRevision.source.bundleIdentifier
             var night = bySource[day, default: [:]][source, default: SleepNight()]
             switch value {
-            case .asleepDeep: night.deep += minutes
-            case .asleepREM: night.rem += minutes
-            case .asleepCore, .asleepUnspecified: night.core += minutes
+            case .asleepDeep, .asleepREM, .asleepCore, .asleepUnspecified:
+                if value == .asleepDeep { night.deep += minutes } else if value == .asleepREM { night.rem += minutes } else { night.core += minutes }
+                night.bed = min(night.bed ?? s.startDate, s.startDate)
+                night.wake = max(night.wake ?? s.endDate, s.endDate)
             case .awake: night.awake += minutes
             case .inBed: night.inBed += minutes
             @unknown default: break

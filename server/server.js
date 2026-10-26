@@ -19,6 +19,7 @@ const { SOURCES } = require("./lib/science");
 const { Appointments } = require("./lib/appointments");
 const { NutritionCoach } = require("./lib/nutrition");
 const { LabReader } = require("./lib/labreader");
+const { energyBank } = require("./lib/energy");
 
 const ROOT = path.resolve(__dirname, "..");
 const SAMPLE_FILE = path.join(ROOT, "samples", "ornek-apple-health.xml");
@@ -299,6 +300,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
   function buildSummary(user) {
     const ds = health.combined(user.id);
     if (!ds.days.length) return { empty: true };
+    const energy = energyBank(ds.days);
     let a;
     try { a = analyze(ds, {}); } catch (err) {
       if (err instanceof UserError) return { empty: true, message: err.message };
@@ -319,6 +321,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       recovery: a.recovery ? { score: a.recovery.score, label: a.recovery.label } : null,
       sleep: a.sleep ? { score: a.sleep.score, avgH: a.sleep.avgH, lastNightMin: a.sleep.lastNight.total } : null,
       findings: a.findings,
+      energy,
       series: a.series,
       insights: a.insights,
       sources: SOURCES,
@@ -711,7 +714,8 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     if (m === "GET" && parts[0] === "glance") {
       const cards = store.listCards(user.id);
       const latest = cards[0] || null;
-      return send(res, 200, { name: user.name, stats: dashboardStats(cards), latest });
+      const e = energyBank(health.combined(user.id).days);
+      return send(res, 200, { name: user.name, stats: dashboardStats(cards), latest, energy: e && { level: e.level, label: e.status.label, isToday: e.isToday, forecast: e.forecast } });
     }
 
     if (parts[0] === "cards" && parts[1]) {
@@ -974,6 +978,11 @@ function seedDemo(store, health) {
   ing.write(fs.readFileSync(SAMPLE_FILE));
   ing.end();
   const ds = ing.collector.finalize("Apple Watch");
+  // Örnek veri sabit tarihlidir; demo hesabında son günü bugüne kaydır ki enerji bankası "bugünü" göstersin
+  const lastDate = ds.days[ds.days.length - 1]?.date;
+  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  const shift = lastDate ? Math.round((Date.parse(today) - Date.parse(lastDate)) / 86400000) : 0;
+  if (shift > 0) for (const d of ds.days) d.date = new Date(Date.parse(`${d.date}T12:00:00Z`) + shift * 86400000).toISOString().slice(0, 10);
   // Demo hesabında bağlı bir Apple Watch ve senkronlanmış veri hazır olsun
   const connection = {
     id: crypto.randomUUID(), kind: "ios", label: CONNECTION_KINDS.ios, tokenHash: sha256(crypto.randomBytes(24).toString("hex")),
