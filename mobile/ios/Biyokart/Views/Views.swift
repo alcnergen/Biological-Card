@@ -1,5 +1,12 @@
 import SwiftUI
 
+extension View {
+    /// iPad'de içerik ortada okunur bir genişlikte kalır; iPhone'da hiçbir şey değişmez
+    func readableWidth(_ max: CGFloat = 720) -> some View {
+        frame(maxWidth: max).frame(maxWidth: .infinity)
+    }
+}
+
 enum Theme {
     static let accent = Color(red: 1.0, green: 0.54, blue: 0.24)
     static let accent2 = Color(red: 1.0, green: 0.37, blue: 0.34)
@@ -148,6 +155,7 @@ struct ConnectView: View {
                 .disabled(useCode ? code.count != 6 : (email.isEmpty || password.isEmpty))
             }
             .padding(24)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
     }
@@ -204,6 +212,7 @@ struct WelcomeView: View {
                 }
             }
             .padding(24)
+            .readableWidth()
         }
         .sheet(isPresented: $showConnect) {
             ConnectView().environmentObject(model).presentationDetents([.large])
@@ -282,6 +291,7 @@ struct HomeView: View {
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             .padding(20)
+            .readableWidth()
         }
         .refreshable { await model.syncNow() }
         .task { await model.refreshStatus() }

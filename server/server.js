@@ -874,7 +874,8 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       "Content-Type": MIME[ext] || "application/octet-stream",
       "Content-Length": stat.size,
       ETag: etag,
-      "Cache-Control": ext === ".html" || rel === "sw.js" ? "no-cache" : "public, max-age=3600",
+      // Sayfa, stil ve betikler her açılışta ETag ile doğrulanır (güncelleme hemen gelir, değişmediyse 304)
+      "Cache-Control": [".html", ".css", ".js", ".webmanifest"].includes(ext) ? "no-cache" : "public, max-age=3600",
       ...(rel.startsWith("samples/") ? { "Content-Disposition": `attachment; filename="${path.basename(file)}"` } : {}),
     });
     if (req.method === "HEAD") { res.end(); return true; }

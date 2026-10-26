@@ -98,6 +98,7 @@ struct TodayView: View {
                     if let e = cards.error { ErrorBanner(text: e) }
                 }
                 .padding(20)
+                .readableWidth()
             }
             .background(Theme.background)
             .navigationTitle("Bugün")
@@ -179,7 +180,7 @@ private struct MetricGrid: View {
     let summary: Summary
     var body: some View {
         let m = summary.metrics
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
             if let r = summary.recovery {
                 Tile(title: "Toparlanma", value: "%\(r.score)", note: r.label, ring: Double(r.score) / 100, color: recoveryColor(r.score))
             }
@@ -324,8 +325,9 @@ struct CardsView: View {
                         PrimaryButton(title: "İlk kartını oluştur") { showNewCard = true }
                     }
                     .padding(20)
+                    .readableWidth()
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 14)], spacing: 18) {
                         ForEach(cards.cards) { card in
                             NavigationLink(value: card) {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -339,6 +341,7 @@ struct CardsView: View {
                         }
                     }
                     .padding(20)
+                    .readableWidth(1000)
                 }
             }
             .background(Theme.background)
@@ -372,6 +375,7 @@ struct CardDetailView: View {
                 Button(role: .destructive) { confirmDelete = true } label: { Label("Kartı sil", systemImage: "trash") }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
@@ -411,6 +415,7 @@ struct NewCardSheet: View {
                     }
                 }
                 .padding(20)
+                .readableWidth()
             }
             .background(Theme.background)
             .navigationTitle("Yeni kart")

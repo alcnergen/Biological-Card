@@ -8,7 +8,7 @@ Web uygulamaları HealthKit'e (iPhone) ve Health Connect'e (Android) erişemez. 
 | Okunanlar | Dinlenik nabız, nabız, HRV (SDNN), VO₂ maks, tansiyon, kan oksijeni, solunum hızı, düzensiz ritim / düşük ve yüksek nabız bildirimleri, adım, aktif enerji, uyku evreleri, doğum tarihi ve cinsiyet | Dinlenik nabız, nabız, HRV (RMSSD), VO₂ maks, tansiyon, kan oksijeni, solunum hızı, adım, aktif kalori, uyku evreleri |
 | İlk eşitleme | Son 6 ay | Son 6 ay (geçmiş veri izni verilirse; yoksa Health Connect en fazla 30 gün verir) |
 | Arka planda | HealthKit arka plan teslimi (yeni ölçüm gelince uyanır) ve 4 saatte bir `BGAppRefreshTask` | WorkManager, 6 saatte bir (arka plan okuma izni verildiyse; yoksa uygulama açılınca) |
-| Gereksinim | iOS 17+, Xcode 15+, HealthKit yetkili bir Apple Developer hesabı | Android 9+ (API 28), Health Connect |
+| Gereksinim | iPhone ya da iPad, iOS/iPadOS 17+, Xcode 15+, HealthKit yetkili bir Apple Developer hesabı. iPad'de Apple Watch verisi iPhone'dan iCloud ile gelir | Android 9+ (API 28), Health Connect |
 
 ## Uygulamanın içindekiler
 

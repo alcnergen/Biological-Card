@@ -1417,3 +1417,11 @@ dialog[open] .sheet { animation: sheetIn 0.35s var(--ease); }
 }
 textarea.input { font: inherit; font-size: 15px; line-height: 1.5; resize: vertical; }
 .coach__form textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Tablet dikey (iPad): beş sekme tek satıra sığsın */
+.tab { white-space: nowrap; }
+@media (min-width: 721px) and (max-width: 1024px) {
+  .tabs { gap: 2px; }
+  .tab { padding-left: 10px; padding-right: 10px; }
+  .tab svg { display: none; }
+}

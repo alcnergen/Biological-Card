@@ -74,7 +74,7 @@ Gerekenler:
 - Mac
 - Xcode 16 ya da daha yenisi
 - XcodeGen (`brew install xcodegen`)
-- iOS 17 ya da daha yeni bir iPhone ve kablosu
+- iOS 17 ya da daha yeni bir iPhone (ya da iPadOS 17+ bir iPad) ve kablosu
 
 ```bash
 cd mobile/ios
@@ -99,6 +99,21 @@ open Biyokart.xcodeproj
 
 - Uygulama süresiz çalışır.
 - **TestFlight** ile kardeşin dahil 100 kişiye kadar test kullanıcısına kurulum bağlantısı gönderebilirsin. Xcode › Product › Archive › Distribute App › TestFlight.
+
+## 3a'. iPad
+
+Uygulama iPad'de de çalışır: aynı proje iPhone ve iPad için derlenir. iPad'de ekran yatay ve dikey döner, içerik geniş ekrana göre yerleşir. Kurulum iPhone'la aynıdır; Xcode'da cihaz olarak iPad'i seçip ▶'e basman yeterli.
+
+Veri tarafında bilmen gereken iki şey var:
+
+- **Apple Watch yalnızca iPhone'la eşleşir.** iPad saatin verisini doğrudan almaz. Veri, iPhone'daki Sağlık uygulamasından **iCloud** üzerinden iPad'deki Sağlık uygulamasına gelir.
+  - iPadOS 17 ya da daha yenisi gerekir.
+  - Hem iPhone'da hem iPad'de **Ayarlar › [adın] › iCloud › Sağlık** açık olmalı.
+- **iPhone uygulamasını da kurarsan iPad'e gerek kalmaz.** İkisi aynı hesaba bağlanabilir; aynı günün verisi birleşir, iki kez sayılmaz. Ama asıl eşitlemeyi iPhone yapmalı, çünkü saatin verisi oraya ilk ve en hızlı orada gelir.
+
+iPhone'u olmayan biri iPad'de uygulamayı yine kullanabilir. Sağlık verisi olmadığı için biyolojik yaş yalnızca **kan tahlilinden** (PhenoAge) hesaplanır; nabız ve uyku gibi değerler panelden elle girilebilir.
+
+Web paneli de iPad'de tam çalışır: Safari'de aç, **Paylaş › Ana Ekrana Ekle** de.
 
 ## 3b. Android
 
