@@ -8,12 +8,13 @@
   const { api, toast, esc, icon, nf } = B;
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-  const TZ = "Europe/Istanbul";
-  const fmtDay = (iso) => new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long", timeZone: TZ });
-  const fmtShortDay = (iso) => new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "short", timeZone: TZ });
-  const fmtTime = (iso) => new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
-  const fmtDateOnly = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
-  const localKey = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: TZ });
+  // Saatler kullanıcının kendi saat diliminde gösterilir (randevular dahil)
+  const TZ = undefined;
+  const fmtDay = (iso) => new Date(iso).toLocaleDateString(I18N.locale, { day: "numeric", month: "long", weekday: "long", timeZone: TZ });
+  const fmtShortDay = (iso) => new Date(iso).toLocaleDateString(I18N.locale, { day: "numeric", month: "short", timeZone: TZ });
+  const fmtTime = (iso) => new Date(iso).toLocaleTimeString(I18N.locale, { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+  const fmtDateOnly = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(I18N.locale, { day: "numeric", month: "long", year: "numeric" });
+  const localKey = (iso) => new Date(iso).toLocaleDateString("en-CA");
   const signed = (v, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(Math.abs(v), d)}`;
   const tl = (v) => (v == null ? "Ücret görüşmede" : `${nf(v)} ₺`);
 
@@ -336,7 +337,7 @@
       <div class="energy__main">
         <div class="energy__head">
           <h2 id="energy-title">Enerji bankası ${info("energyBank", "Enerji bankası")}</h2>
-          <span class="muted-note">${e.isToday ? `Bugün ${esc(e.until)} itibarıyla` : `${esc(new Date(`${e.date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "long" }))} · gün sonu`}</span>
+          <span class="muted-note">${e.isToday ? `Bugün ${esc(e.until)} itibarıyla` : `${esc(new Date(`${e.date}T12:00:00Z`).toLocaleDateString(I18N.locale, { day: "numeric", month: "long" }))} · gün sonu`}</span>
         </div>
         <div class="energy__gauge">
           <div class="battery battery--${esc(e.status.key)}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${e.level}" aria-label="Enerji düzeyi">
@@ -344,7 +345,9 @@
           </div>
           <div class="energy__value"><strong>%${nf(e.level)}</strong><span class="energy__status">${esc(e.status.label)}</span></div>
         </div>
-        <p class="energy__sub">${esc(e.wakeAt)}'de <strong>%${nf(e.start)}</strong> ile uyandın${e.forecast != null ? ` · bu tempoda 22:00'de <strong>%${nf(e.forecast)}</strong>` : ""}</p>
+        <p class="energy__sub">${I18N.lang === "en"
+          ? `Woke up at ${esc(e.wakeAt)} with <strong>${nf(e.start)}%</strong>${e.forecast != null ? ` · <strong>${nf(e.forecast)}%</strong> by 22:00 at this pace` : ""}`
+          : `${esc(e.wakeAt)}'de <strong>%${nf(e.start)}</strong> ile uyandın${e.forecast != null ? ` · bu tempoda 22:00'de <strong>%${nf(e.forecast)}</strong>` : ""}`}</p>
         <p class="energy__advice">${esc(e.advice)}</p>
         <ul class="energy__items">${items.map(([ic, label, v, sign]) => `<li><span class="energy__ic energy__ic--${sign === "+" ? "in" : "out"}">${icon(ic)}</span><span>${label}</span><strong>${signedPts(v, sign)}</strong></li>`).join("")}</ul>
       </div>
@@ -445,7 +448,7 @@
     const y = (v) => T + (1 - v / 100) * (H - T - Bm);
     const marks = history.map((d, i) => {
       const cx = L + step * (i + 0.5);
-      const day = new Date(`${d.date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+      const day = new Date(`${d.date}T12:00:00Z`).toLocaleDateString(I18N.locale, { day: "numeric", month: "short" });
       return `<g class="dumbbell"><title>${esc(day)}: sabah %${d.start} → gün sonu %${d.end}</title>
         <line x1="${cx}" x2="${cx}" y1="${y(d.start)}" y2="${y(d.end)}"/>
         <circle class="dumbbell__start" cx="${cx}" cy="${y(d.start)}" r="4"/>
@@ -458,7 +461,7 @@
       <div class="chart__legend"><span><i class="sw sw--s1"></i>Sabah (uyanınca)</span><span><i class="sw sw--hollow"></i>Gün sonu</span></div>
       <svg class="chart__svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Son ${history.length} günün sabah ve gün sonu enerji düzeyleri">${grid}${marks}</svg>
       <details class="chart__table"><summary>Tablo olarak gör</summary><table><thead><tr><th>Gün</th><th>Sabah</th><th>Gün sonu</th></tr></thead><tbody>${
-        [...history].reverse().map((d) => `<tr><td>${esc(new Date(`${d.date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "short" }))}</td><td>%${d.start}</td><td>%${d.end}</td></tr>`).join("")
+        [...history].reverse().map((d) => `<tr><td>${esc(new Date(`${d.date}T12:00:00Z`).toLocaleDateString(I18N.locale, { day: "numeric", month: "short" }))}</td><td>%${d.start}</td><td>%${d.end}</td></tr>`).join("")
       }</tbody></table></details>
     </div>`;
   }
@@ -476,7 +479,7 @@
       <table class="lab__table"><tbody>${Object.entries(l.values).map(([k, v]) => {
         const m = catalog[k];
         const f = l.flags[k];
-        return `<tr><th>${esc(m?.label || k)}</th><td>${nf(v, v < 10 ? 2 : v < 100 ? 1 : 0)} <small>${esc(m?.unit || "")}</small></td><td>${f && f !== "normal" ? `<span class="flag flag--${f}">${f === "high" ? "▲" : "▼"} ${FLAG[f]}</span>` : `<span class="flag">Normal</span>`}</td><td class="lab__range">${m ? `${nf(m.range[0], m.range[0] < 10 ? 1 : 0)}–${nf(m.range[1], m.range[1] < 10 ? 1 : 0)}` : ""}</td></tr>`;
+        return `<tr><th>${esc(m?.label || k)}</th><td>${nf(v, v < 10 ? 2 : v < 100 ? 1 : 0)} <small>${esc(m?.unit || "")}</small></td><td>${f && f !== "normal" ? `<span class="flag flag--${f}">${f === "high" ? "▲" : "▼"} ${I18N.t(FLAG[f])}</span>` : `<span class="flag">Normal</span>`}</td><td class="lab__range">${m ? `${nf(m.range[0], m.range[0] < 10 ? 1 : 0)}–${nf(m.range[1], m.range[1] < 10 ? 1 : 0)}` : ""}</td></tr>`;
       }).join("")}</tbody></table>
     </article>`).join("");
     return `<section class="care-section" id="labs-section">
@@ -505,8 +508,9 @@
     }
     const groups = {};
     for (const m of care.labs.catalog) (groups[m.group] ||= []).push(m);
+    const phenoGroup = care.labs.catalog.find((m) => m.groupKey === "PhenoAge paneli")?.group;
     $("#labs-fields").innerHTML = Object.entries(groups).map(([g, items], gi) => `<fieldset class="lab-group"${gi > 0 ? "" : ' data-primary'}>
-      <legend>${esc(g)}${g === "PhenoAge paneli" ? ' <span class="tag">Biyolojik yaş</span>' : ""}</legend>
+      <legend>${esc(g)}${g === phenoGroup ? ' <span class="tag">Biyolojik yaş</span>' : ""}</legend>
       <div class="lab-grid">${items.map((m) => `<div class="field">
         <label for="lab-${m.key}">${esc(m.label)}</label>
         <div class="unit-input unit-input--select">
@@ -547,7 +551,7 @@
       $("#lab-reading-sub").textContent = s < 8 ? "Rapor sayfaları okunuyor…" : s < 20 ? "Değerler kataloğa eşleniyor ve birimler kontrol ediliyor…" : `Neredeyse bitti… (${s} sn)`;
     }, 1000);
     try {
-      const res = await fetch("/api/labs/read", { method: "POST", headers: { "X-Biyokart": "1", "Content-Type": file.type || "application/octet-stream" }, body: file, credentials: "same-origin" });
+      const res = await fetch("/api/labs/read", { method: "POST", headers: { "X-Biyokart": "1", ...I18N.headers(), "Content-Type": file.type || "application/octet-stream" }, body: file, credentials: "same-origin" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Rapor okunamadı.");
       labDraft = data.draft;
@@ -627,7 +631,7 @@
   });
   function updateLabCount() {
     const n = $$("[data-lab]").filter((i) => i.value.trim()).length;
-    const pheno = care.labs.catalog.filter((m) => m.group === "PhenoAge paneli").map((m) => m.key);
+    const pheno = care.labs.catalog.filter((m) => m.groupKey === "PhenoAge paneli").map((m) => m.key);
     const pn = pheno.filter((k) => $(`[data-lab="${k}"]`)?.value.trim()).length;
     $("#labs-count").textContent = `${n} değer · PhenoAge ${pn}/9`;
   }
@@ -866,10 +870,10 @@
     const daySlots = booking.slots.filter((s) => localKey(s) === booking.day);
     $("#book-title").textContent = `${booking.expert.name} · randevu`;
     $("#book-body").innerHTML = booking.slots.length ? `
-      <p class="step-lead">${booking.expert.sessionMinutes} dakikalık online görüşme · ${tl(booking.expert.priceTRY)}. Saatler Türkiye saatiyle.</p>
+      <p class="step-lead">${esc(I18N.t("{n} dakikalık online görüşme · {p}.", { n: booking.expert.sessionMinutes, p: tl(booking.expert.priceTRY) }))} ${esc(I18N.t("Saatler senin saat diliminde gösterilir."))}</p>
       <div class="day-strip" role="radiogroup" aria-label="Gün seç">${days.map((d) => {
         const dt = new Date(`${d}T12:00:00+03:00`);
-        return `<button type="button" class="day" role="radio" aria-checked="${d === booking.day}" data-day="${d}"><small>${esc(dt.toLocaleDateString("tr-TR", { weekday: "short", timeZone: TZ }))}</small><strong>${dt.toLocaleDateString("tr-TR", { day: "numeric", timeZone: TZ })}</strong><small>${esc(dt.toLocaleDateString("tr-TR", { month: "short", timeZone: TZ }))}</small></button>`;
+        return `<button type="button" class="day" role="radio" aria-checked="${d === booking.day}" data-day="${d}"><small>${esc(dt.toLocaleDateString(I18N.locale, { weekday: "short", timeZone: TZ }))}</small><strong>${dt.toLocaleDateString(I18N.locale, { day: "numeric", timeZone: TZ })}</strong><small>${esc(dt.toLocaleDateString(I18N.locale, { month: "short", timeZone: TZ }))}</small></button>`;
       }).join("")}</div>
       <div class="slot-grid" role="radiogroup" aria-label="Saat seç">${daySlots.map((s) => `<button type="button" class="slot" role="radio" aria-checked="${s === booking.start}" data-slot="${esc(s)}">${esc(fmtTime(s))}</button>`).join("")}</div>
       <div class="field"><label for="book-note">Görüşmek istediğin konu (isteğe bağlı)</label><textarea class="input" id="book-note" rows="3" maxlength="1000" placeholder="Ör. kolesterolüm yüksek, kilo vermek istiyorum">${esc(note)}</textarea></div>
@@ -1064,7 +1068,7 @@
     if (t.closest("[data-open-labs]")) { openLabs(); return; }
     const del = t.closest("[data-del-lab]");
     if (del) {
-      if (!confirm("Bu tahlil silinsin mi?")) return;
+      if (!confirm(I18N.t("Bu tahlil silinsin mi?"))) return;
       try { await api(`/api/labs/${encodeURIComponent(del.dataset.delLab)}`, { method: "DELETE" }); toast("Tahlil silindi."); loadHealth(true); } catch (err) { toast(err.message, "error"); }
       return;
     }
@@ -1074,7 +1078,7 @@
     if (acc) { const p = JSON.parse(acc.dataset.acceptProposal); openBooking(p.expertId, { start: p.start, note: p.reason }); return; }
     const cancel = t.closest("[data-cancel-appt]");
     if (cancel) {
-      if (!confirm("Randevu iptal edilsin mi?")) return;
+      if (!confirm(I18N.t("Randevu iptal edilsin mi?"))) return;
       try {
         await api(`/api/appointments/${encodeURIComponent(cancel.dataset.cancelAppt)}/cancel`, { method: "POST" });
         toast("Randevu iptal edildi.");
@@ -1084,7 +1088,7 @@
       return;
     }
     const sug = t.closest("[data-suggest]");
-    if (sug) { sendCoach(sug.dataset.suggest); return; }
+    if (sug) { sendCoach(I18N.t(sug.dataset.suggest)); return; }
     if (t.closest("#buy-pro")) {
       try {
         const r = await api("/api/billing/checkout", { method: "POST" });
@@ -1096,7 +1100,7 @@
       return;
     }
     if (t.closest("#conv-delete")) {
-      if (!care.conv?.id || !confirm("Bu sohbet silinsin mi?")) return;
+      if (!care.conv?.id || !confirm(I18N.t("Bu sohbet silinsin mi?"))) return;
       try {
         await api(`/api/nutrition/${encodeURIComponent(care.conv.id)}`, { method: "DELETE" });
         care.nutrition.conversations = care.nutrition.conversations.filter((c) => c.id !== care.conv.id);

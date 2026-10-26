@@ -1544,3 +1544,8 @@ dialog.side-sheet[open] .sheet { animation: sideIn 0.3s var(--ease); }
   dialog.side-sheet .sheet { width: 100vw; border: 0; }
 }
 .panel-page .main { padding-bottom: 96px; }
+
+/* Dil seçici (giriş sayfası) */
+.lang-switch { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: transparent; color: var(--muted); font: 700 12px/1 var(--font); letter-spacing: 0.06em; cursor: pointer; }
+.lang-switch:hover { color: var(--text); border-color: var(--accent); }
+.auth__lang { position: absolute; top: max(20px, env(safe-area-inset-top, 0px)); right: max(20px, env(safe-area-inset-right, 0px)); z-index: 2; }

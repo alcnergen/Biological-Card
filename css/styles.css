@@ -983,3 +983,7 @@ em {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .js .reveal { opacity: 1; transform: none; }
 }
+
+/* Dil seçici */
+.lang-switch { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: transparent; color: var(--muted); font: 700 12px/1 var(--font); letter-spacing: 0.06em; cursor: pointer; }
+.lang-switch:hover { color: var(--text); border-color: var(--accent); }

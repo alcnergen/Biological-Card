@@ -9,12 +9,12 @@
   const ring = document.getElementById("ring");
   const dots = document.getElementById("dots");
   const CIRC = 552.9;
-  const nf = (v) => Number(v).toLocaleString("tr-TR");
+  const nf = (v) => Number(v).toLocaleString(I18N.locale);
   let pages = [];
   let index = 0;
 
   const clock = () => {
-    document.getElementById("clock").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("clock").textContent = new Date().toLocaleTimeString(I18N.locale, { hour: "2-digit", minute: "2-digit" });
   };
   clock();
   setInterval(clock, 10000);
@@ -60,7 +60,7 @@
 
   async function load() {
     try {
-      const res = await fetch("/api/glance", { credentials: "same-origin" });
+      const res = await fetch("/api/glance", { credentials: "same-origin", headers: I18N.headers() });
       if (res.status === 401) { location.replace("/giris?sonra=/saat"); return; }
       const data = await res.json();
       pages = build(data);

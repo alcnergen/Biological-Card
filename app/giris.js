@@ -41,7 +41,7 @@
     try {
       const res = await fetch("/api/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Biyokart": "1" },
+        headers: { "Content-Type": "application/json", "X-Biyokart": "1", ...I18N.headers() },
         body: JSON.stringify({ email: em, password: password.value }),
       });
       const data = await res.json().catch(() => ({}));

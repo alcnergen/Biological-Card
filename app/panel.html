@@ -53,6 +53,7 @@
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
       <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
       <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Zm6.5 11c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5Z" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
@@ -75,6 +76,8 @@
           <a href="/saat" role="menuitem"><svg><use href="#i-watch"/></svg>Saat görünümü</a>
           <button type="button" role="menuitem" id="install-btn" hidden><svg><use href="#i-phone"/></svg>Uygulamayı yükle</button>
           <a href="/" role="menuitem"><svg><use href="#i-home"/></svg>Tanıtım sitesi</a>
+          <button type="button" role="menuitem" data-set-lang="en" data-lang-only="tr" data-no-i18n lang="en"><svg><use href="#i-globe"/></svg>English</button>
+          <button type="button" role="menuitem" data-set-lang="tr" data-lang-only="en" data-no-i18n lang="tr"><svg><use href="#i-globe"/></svg>Türkçe</button>
           <button type="button" role="menuitem" class="menu__danger" id="logout-btn"><svg><use href="#i-logout"/></svg>Çıkış yap</button>
         </div>
       </div>
@@ -216,11 +219,11 @@
         <article class="method">
           <span class="method__icon"><svg><use href="#i-upload"/></svg></span>
           <h3>Dosyadan içe aktar</h3>
-          <p>Apple Sağlık <code>export.zip</code>, CSV ya da JSON dosyanı yükle; geçmiş verin hesabına eklenir.</p>
+          <p data-i18n-html="import-lead">Apple Sağlık <code>export.zip</code>, CSV ya da JSON dosyanı yükle; geçmiş verin hesabına eklenir.</p>
           <label class="btn btn--ghost btn--sm file-btn">Dosya seç<input type="file" id="import-input" accept=".zip,.xml,.csv,.json,.txt"></label>
         </article>
       </div>
-      <p class="dev-note">Geliştirici misin? Kendi aracından veri göndermek için <button class="link-btn" type="button" data-connect="webhook">webhook anahtarı oluştur</button>.</p>
+      <p class="dev-note" data-i18n-html="dev-hint">Geliştirici misin? Kendi aracından veri göndermek için <button class="link-btn" type="button" data-connect="webhook">webhook anahtarı oluştur</button>.</p>
 
       <div class="section-head">
         <h2>Manuel ölçümler</h2>
@@ -282,7 +285,7 @@
           <div class="lab-reading" id="lab-reading" hidden><span class="spinner" aria-hidden="true"></span><div><strong>Rapor okunuyor…</strong><small id="lab-reading-sub">Değerler bulunuyor ve birimler eşleniyor. Bu genellikle 15-40 saniye sürer.</small></div></div>
           <div class="lab-result" id="lab-result" role="status" hidden></div>
         </div>
-        <p class="step-lead">Raporundaki değerleri ve birimlerini gir; bilmediklerini boş bırak. <strong>PhenoAge paneli</strong>ndeki 9 değerin hepsi girilirse biyolojik yaşın kan değerlerinden hesaplanır.</p>
+        <p class="step-lead" data-i18n-html="labs-lead">Raporundaki değerleri ve birimlerini gir; bilmediklerini boş bırak. <strong>PhenoAge paneli</strong>ndeki 9 değerin hepsi girilirse biyolojik yaşın kan değerlerinden hesaplanır.</p>
         <div class="labs-top">
           <div class="field"><label for="lab-date">Tahlil tarihi</label><input class="input" id="lab-date" type="date" required></div>
           <div class="field"><label for="lab-note">Not (isteğe bağlı)</label><input class="input" id="lab-note" type="text" maxlength="200" placeholder="Ör. yıllık check-up"></div>
@@ -347,7 +350,7 @@
               <input type="file" id="file-input" accept=".zip,.xml,.csv,.json,.txt,application/zip,application/xml,text/xml,text/csv,application/json">
               <span class="dropzone__icon"><svg><use href="#i-upload"/></svg></span>
               <strong>Dosyayı buraya sürükle ya da seç</strong>
-              <small>iPhone: Sağlık › profil › Tüm Sağlık Verilerini Dışa Aktar › <b>export.zip</b> · en fazla 1 GB</small>
+              <small data-i18n-html="export-hint">iPhone: Sağlık › profil › Tüm Sağlık Verilerini Dışa Aktar › <b>export.zip</b> · en fazla 1 GB</small>
             </label>
             <div class="file-pill" id="file-pill" hidden>
               <svg><use href="#i-file"/></svg>
@@ -544,6 +547,8 @@
 
   <div class="toast-wrap" id="toasts" aria-live="polite"></div>
 
+<script src="/app/i18n-en.js" defer></script>
+  <script src="/app/i18n.js" defer></script>
   <script src="/app/vendor/qrcode.js" defer></script>
   <script src="/app/panel.js" defer></script>
   <script src="/app/care.js" defer></script>

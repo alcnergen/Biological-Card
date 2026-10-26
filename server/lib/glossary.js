@@ -255,7 +255,7 @@ const GLOSSARY_EN = {
 
 const GLOSSARY_KEYS = Object.keys(GLOSSARY);
 const doiUrl = (doi) => `https://doi.org/${doi}`;
-const cite = (short, lang) => (lang === "en" ? short.replace(" ve ark.", " et al.").replace(", AHA Bilimsel Bildirisi,", ", AHA Scientific Statement,").replace(" uzlaşı raporu,", " consensus statement,").replace(" önerileri,", " recommendations,").replace("AASM klinik uyku apnesi kılavuzu,", "AASM clinical guideline for sleep apnea,") : short);
+const cite = (short, lang) => (lang === "en" ? short.replace(" ve ark.", " et al.").replace(/ ve (?=[A-Z])/, " and ").replace(", AHA Bilimsel Bildirisi,", ", AHA Scientific Statement,").replace(" uzlaşı raporu,", " consensus statement,").replace(" önerileri,", " recommendations,").replace("AASM klinik uyku apnesi kılavuzu,", "AASM clinical guideline for sleep apnea,") : short);
 
 /** Bir kavramın istenen dildeki kaydı */
 function glossaryEntry(key, lang = "tr") {

@@ -4,13 +4,13 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const TYPE_LABELS = { age: "Biyolojik yaş", heart: "Kalp sağlığı", sleep: "Uyku", recovery: "Toparlanma" };
-  const nf = (v, d = 0) => (v == null ? "—" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const nf = (v, d = 0) => (v == null ? "—" : Number(v).toLocaleString(I18N.locale, { minimumFractionDigits: d, maximumFractionDigits: d }));
   const compact = (v) => (v >= 1e6 ? `${nf(v / 1e6, 1)} Mn` : v >= 1e4 ? `${nf(v / 1e3, 1)} bin` : nf(v));
-  const fmtDate = (iso) => new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" });
-  const rtf = new Intl.RelativeTimeFormat("tr", { numeric: "auto" });
+  const fmtDate = (iso) => new Date(iso).toLocaleDateString(I18N.locale, { day: "numeric", month: "short", year: "numeric" });
+  const rtf = new Intl.RelativeTimeFormat(I18N.locale, { numeric: "auto" });
   const relDate = (iso) => {
     const days = Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
-    return days > -7 ? rtf.format(days, "day").replace(/^./, (c) => c.toLocaleUpperCase("tr")) : fmtDate(iso);
+    return days > -7 ? rtf.format(days, "day").replace(/^./, (c) => c.toLocaleUpperCase(I18N.locale)) : fmtDate(iso);
   };
   const fmtBytes = (b) => (b > 1e9 ? `${nf(b / 1e9, 1)} GB` : b > 1e6 ? `${nf(b / 1e6, 1)} MB` : `${nf(Math.max(1, b / 1e3))} KB`);
   const fmtH = (h) => { const hh = Math.floor(h); const mm = Math.round((h - hh) * 60); return `${hh} sa ${String(mm).padStart(2, "0")} dk`; };
@@ -21,7 +21,7 @@
   async function api(path, { method = "GET", body, headers = {} } = {}) {
     const res = await fetch(path, {
       method,
-      headers: { ...(body ? { "Content-Type": "application/json" } : {}), "X-Biyokart": "1", ...headers },
+      headers: { ...(body ? { "Content-Type": "application/json" } : {}), "X-Biyokart": "1", ...I18N.headers(), ...headers },
       body: body ? JSON.stringify(body) : undefined,
       credentials: "same-origin",
     });
@@ -64,13 +64,13 @@
   function renderUser() {
     const u = state.user;
     $("#claim").hidden = !u.anonymous;
-    const initials = u.name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toLocaleUpperCase("tr");
+    const initials = u.name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toLocaleUpperCase(I18N.locale);
     $("#avatar-btn").textContent = initials;
     $("#menu-name").textContent = u.name;
     $("#menu-email").textContent = u.email || "E-posta eklenmedi";
     const hour = new Date().getHours();
     const hello = hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "Merhaba" : "İyi akşamlar";
-    $("#greeting").innerHTML = `${hello}, <em>${esc(u.name)}</em>`;
+    $("#greeting").innerHTML = `${esc(I18N.t(hello))}, <em>${esc(u.name)}</em>`;
   }
 
   function setStat(key, value, meta) {
@@ -112,7 +112,7 @@
 
   function cardHtml(c) {
     return `<button class="work${state.newIds.has(c.id) ? " is-new" : ""}" type="button" data-card="${esc(c.id)}">
-      <div class="work__thumb"><img src="/api/cards/${encodeURIComponent(c.id)}/svg" alt="${esc(c.title)} kartı" loading="lazy" width="600" height="750"></div>
+      <div class="work__thumb"><img src="/api/cards/${encodeURIComponent(c.id)}/svg" alt="${esc(I18N.t("{name} kartı", { name: c.title }))}" loading="lazy" width="600" height="750"></div>
       <div class="work__body">
         <div class="work__title">${esc(c.title)}</div>
         <div class="work__meta"><span class="tag tag--${esc(c.type)}">${esc(TYPE_LABELS[c.type] || c.typeLabel)}</span><time datetime="${esc(c.createdAt)}">${esc(relDate(c.createdAt))}</time></div>
@@ -135,10 +135,10 @@
   const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const relTime = (iso) => {
     const mins = Math.round((Date.now() - new Date(iso)) / 60000);
-    if (mins < 1) return "az önce";
-    if (mins < 60) return `${mins} dk önce`;
-    if (mins < 60 * 24) return `${Math.round(mins / 60)} sa önce`;
-    return relDate(iso).toLocaleLowerCase("tr");
+    if (mins < 1) return I18N.t("az önce");
+    if (mins < 60) return I18N.t("{n} dk önce", { n: mins });
+    if (mins < 60 * 24) return I18N.t("{n} sa önce", { n: Math.round(mins / 60) });
+    return relDate(iso).toLocaleLowerCase(I18N.locale);
   };
 
   function coverageHtml(h) {
@@ -153,7 +153,7 @@
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       const k = dayKey(d);
       cells.push(`<i class="${manual.has(k) ? "manual" : have.has(k) ? "on" : ""}" title="${k}"></i>`);
-      if (d.getDate() === 1) months.push(d.toLocaleDateString("tr-TR", { month: "short" }));
+      if (d.getDate() === 1) months.push(d.toLocaleDateString(I18N.locale, { month: "short" }));
     }
     return { grid: cells.join(""), axis: months.map((m) => `<span>${esc(m)}</span>`).join("") };
   }
@@ -209,14 +209,14 @@
     pill.hidden = false;
     pill.classList.toggle("is-off", !h.totalDays);
     pill.textContent = h.totalDays
-      ? `${h.sourceName} · ${nf(h.totalDays)} günlük veri${ls ? ` · son senkron ${relTime(ls)}` : ""}`
+      ? `${h.sourceName} · ${I18N.t("{n} günlük veri", { n: nf(h.totalDays) })}${ls ? ` · ${I18N.t("son senkron {t}", { t: relTime(ls) })}` : ""}`
       : "Henüz saat verisi yok · cihaz bağla";
 
     // Araçtaki "Saatimdeki veri" kutusu
     $("#account-tab-sub").textContent = h.totalDays ? `${nf(h.totalDays)} gün · ${h.sourceName}` : "Henüz veri yok";
     $("#account-box").innerHTML = h.totalDays
-      ? `<div class="account-box__head"><span class="method__icon">${icon("watch")}</span><div><strong>${nf(h.totalDays)} günlük veri · ${esc(h.sourceName)}</strong>
-           <small>${esc(fmtDate(h.from))} – ${esc(fmtDate(h.to))}${ls ? ` · son senkron ${esc(relTime(ls))}` : ""} · ${nf(h.records)} kayıt</small></div></div>
+      ? `<div class="account-box__head"><span class="method__icon">${icon("watch")}</span><div><strong>${esc(I18N.t("{n} günlük veri", { n: nf(h.totalDays) }))} · ${esc(h.sourceName)}</strong>
+           <small>${esc(fmtDate(h.from))} – ${esc(fmtDate(h.to))}${ls ? ` · ${esc(I18N.t("son senkron {t}", { t: relTime(ls) }))}` : ""} · ${esc(I18N.t("{n} kayıt", { n: nf(h.records) }))}</small></div></div>
          <div class="coverage"><div class="coverage__grid">${cov.grid}</div><div class="coverage__axis">${cov.axis}</div></div>
          <div class="account-box__actions"><button class="btn btn--ghost btn--sm" type="button" data-goto-devices>${icon("sync")}Cihazları yönet</button></div>`
       : `<div class="account-box__head"><span class="method__icon">${icon("watch")}</span><div><strong>Hesabında henüz saat verisi yok</strong>
@@ -233,13 +233,13 @@
     toast(`${f.name} içe aktarılıyor…`);
     try {
       const res = await fetch(`/api/health/import?filename=${encodeURIComponent(f.name)}`, {
-        method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-Biyokart": "1" },
+        method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-Biyokart": "1", ...I18N.headers() },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Dosya içe aktarılamadı.");
       state.health = data;
       renderHealth();
-      toast(`${nf(data.imported.days)} günlük veri eklendi (${data.imported.source}).`);
+      toast(I18N.t("{n} günlük veri eklendi ({s}).", { n: nf(data.imported.days), s: data.imported.source }));
     } catch (err) { toast(err.message, "error"); }
   });
 
@@ -277,12 +277,12 @@
         state.health = await api(`/api/health/manual/${encodeURIComponent(rm.dataset.removeManual)}`, { method: "DELETE" });
         toast("Ölçüm silindi.");
       } else if (rs) {
-        if (!confirm("Bu dosyadan aktarılan tüm veriler silinsin mi?")) return;
+        if (!confirm(I18N.t("Bu dosyadan aktarılan tüm veriler silinsin mi?"))) return;
         state.health = await api(`/api/health/sources/${encodeURIComponent(rs.dataset.removeSource)}`, { method: "DELETE" });
         toast("Veri silindi.");
       } else if (rc) {
-        if (!confirm("Bağlantı kaldırılsın mı? Anahtar geçersiz olur; cihaz artık veri gönderemez.")) return;
-        const alsoData = confirm("Bu cihazdan gelen veriler de silinsin mi?\n\nTamam: verileri sil · İptal: verileri sakla");
+        if (!confirm(I18N.t("Bağlantı kaldırılsın mı? Anahtar geçersiz olur; cihaz artık veri gönderemez."))) return;
+        const alsoData = confirm(I18N.t("Bu cihazdan gelen veriler de silinsin mi?\n\nTamam: verileri sil · İptal: verileri sakla"));
         state.health = await api(`/api/connections/${encodeURIComponent(rc.dataset.removeConnection)}${alsoData ? "?veri=sil" : ""}`, { method: "DELETE" });
         toast("Bağlantı kaldırıldı.");
       } else return;
@@ -405,7 +405,7 @@
           const src = state.health.sources.find((x) => x.key === `device:${id}`);
           $("#sync-wait").hidden = true;
           $("#connect-done").textContent = "Tamam";
-          connectBody.insertAdjacentHTML("afterbegin", `<div class="callout callout--ok" style="margin:0 0 18px">${icon("check")} Bağlantı çalışıyor: ${esc(connection.lastSource || "Cihaz")} üzerinden ${nf(src ? src.days : 0)} günlük veri alındı (${nf(connection.records)} kayıt). Artık kart üretebilirsin.</div>`);
+          connectBody.insertAdjacentHTML("afterbegin", `<div class="callout callout--ok" style="margin:0 0 18px">${icon("check")} ${esc(I18N.t("Bağlantı çalışıyor: {name} üzerinden {n} günlük veri alındı ({r} kayıt). Artık kart üretebilirsin.", { name: connection.lastSource || I18N.t("Cihaz"), n: nf(src ? src.days : 0), r: nf(connection.records) }))}</div>`);
           connectBody.scrollTop = 0;
           return;
         }
@@ -628,12 +628,12 @@
     detailCard = c;
     $("#detail-title").textContent = TYPE_LABELS[c.type];
     $("#detail-img").src = `/api/cards/${encodeURIComponent(c.id)}/svg`;
-    $("#detail-img").alt = `${c.title} kartı`;
+    $("#detail-img").alt = I18N.t("{name} kartı", { name: c.title });
     $("#detail-tag").className = `tag tag--${c.type}`;
     $("#detail-tag").textContent = TYPE_LABELS[c.type];
     $("#detail-heading").textContent = c.title;
     const p = c.period;
-    $("#detail-meta").textContent = `${fmtDate(c.createdAt)} · ${c.source}${p ? ` · ${p.days > 1 ? `${p.days} günlük veri` : "tek günlük ölçüm"}` : ""}`;
+    $("#detail-meta").textContent = `${fmtDate(c.createdAt)} · ${c.source}${p ? ` · ${p.days > 1 ? I18N.t("{n} günlük veri", { n: p.days }) : I18N.t("tek günlük ölçüm")}` : ""}`;
     $("#detail-kv").innerHTML = kvHtml(c);
     $("#detail-download").href = `/api/cards/${encodeURIComponent(c.id)}/svg?indir=1`;
     $("#detail-share").hidden = !(navigator.canShare && navigator.share);
@@ -650,7 +650,7 @@
   });
 
   $("#detail-delete").addEventListener("click", async () => {
-    if (!confirm("Bu kartı silmek istediğine emin misin? Bu işlem geri alınamaz.")) return;
+    if (!confirm(I18N.t("Bu kartı silmek istediğine emin misin? Bu işlem geri alınamaz."))) return;
     try {
       const { stats } = await api(`/api/cards/${encodeURIComponent(detailCard.id)}`, { method: "DELETE" });
       state.cards = state.cards.filter((c) => c.id !== detailCard.id);
@@ -793,7 +793,7 @@
   function isBusy() { return T.step === "generating"; }
 
   tool.addEventListener("cancel", (e) => {
-    if (isBusy() && !confirm("Üretim sürüyor. Kapatırsan sonucu göremezsin. Kapatılsın mı?")) e.preventDefault();
+    if (isBusy() && !confirm(I18N.t("Üretim sürüyor. Kapatırsan sonucu göremezsin. Kapatılsın mı?"))) e.preventDefault();
   });
   tool.addEventListener("close", () => {
     stopPolling();
@@ -801,7 +801,7 @@
     if (location.hash === "#yeni") history.replaceState(null, "", `/panel${HASH[state.view]}`);
   });
   $("[data-close]", tool).addEventListener("click", (e) => {
-    if (isBusy() && !confirm("Üretim sürüyor. Kapatırsan sonucu göremezsin. Kapatılsın mı?")) e.stopImmediatePropagation();
+    if (isBusy() && !confirm(I18N.t("Üretim sürüyor. Kapatırsan sonucu göremezsin. Kapatılsın mı?"))) e.stopImmediatePropagation();
   }, true);
 
   // Kaynak seçimi
@@ -869,7 +869,7 @@
     if (T.step === "input") tool.close();
     else if (T.step === "options") setStep("input");
     else if (T.step === "generating") {
-      if (confirm("Üretimi iptal etmek istiyor musun?")) { stopPolling(); if (T.xhr) T.xhr.abort(); setStep("options"); }
+      if (confirm(I18N.t("Üretimi iptal etmek istiyor musun?"))) { stopPolling(); if (T.xhr) T.xhr.abort(); setStep("options"); }
     } else if (T.step === "result") setStep("options");
     else if (T.step === "error") setStep(T.job ? "result" : "options");
   });
@@ -990,6 +990,7 @@
       xhr.open("POST", `/api/jobs?${q}`);
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
       xhr.setRequestHeader("X-Biyokart", "1");
+      for (const [k, v] of Object.entries(I18N.headers())) xhr.setRequestHeader(k, v);
       xhr.upload.addEventListener("progress", (e) => {
         if (!e.lengthComputable) return;
         const p = Math.round((e.loaded / e.total) * 100);
@@ -1075,7 +1076,7 @@
     if (T.blobUrl) URL.revokeObjectURL(T.blobUrl);
     T.blobUrl = URL.createObjectURL(new Blob([r.svg], { type: "image/svg+xml" }));
     $("#result-img").src = T.blobUrl;
-    $("#result-img").alt = `${r.title} kartı`;
+    $("#result-img").alt = I18N.t("{name} kartı", { name: r.title });
     const header = r.format === "manual" ? "// elle girilen ölçümler"
       : r.format === "account" ? `// hesabındaki birleşik veri · ${nf(a.records)} kayıt · son 30 gün`
       : `// ${r.filename} · ${fmtBytes(r.bytes)} · ${nf(a.records)} kayıt`;

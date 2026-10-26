@@ -186,7 +186,7 @@
     const topic = t.closest("[data-ask-topic]");
     if (topic) { e.preventDefault(); e.stopPropagation(); open({ topic: topic.dataset.askTopic }); return; }
     const q = t.closest("[data-ask-q]");
-    if (q) { if (!S.conv || q.closest(".term")) S.conv = null; send(q.dataset.askQ); return; }
+    if (q) { if (!S.conv || q.closest(".term")) S.conv = null; send(I18N.t(q.dataset.askQ)); return; }
     const conv = t.closest("[data-ask-conv]");
     if (conv) {
       try { S.conv = (await api(`/api/ask/${encodeURIComponent(conv.dataset.askConv)}`)).conversation; renderConv(); } catch (err) { toast(err.message, "error"); }
