@@ -88,6 +88,9 @@ QR kod `https://ALAN/bagla?t=…` adresini taşır. Uygulama yüklüyse bu adres
 
 ## Mağazaya göndermeden önce
 
+İngilizce ve Türkçe mağaza metinleri, ekran görüntüsü notları ve bütün pazarlarda yayın öncesi kontrol listesi [`STORE.md`](STORE.md) dosyasında.
+
+
 - **App Store:**
   - HealthKit kullanımı App Review'da gerekçelendirilmelidir; `NSHealthShareUsageDescription` metni hazır.
   - Gizlilik politikası URL'si gerekir.

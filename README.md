@@ -80,6 +80,16 @@ Gün boyunca 0-100 arası bir enerji düzeyi (`server/lib/energy.js`). Panelin G
 - Telefon uygulamaları son 7 günün **saatlik** nabız, adım ve enerji verisini, uyanış ve yatış saatiyle gönderir. Saatlik veri yoksa günlük toplamlardan yaklaşık bir hesap yapılır.
 - Bu açıklanabilir bir tahmin modelidir; klinik olarak doğrulanmış bir ölçüm değildir.
 
+## Dil desteği
+
+Biyokart Türkçe ve İngilizce çalışır. Türkçe kaynak dildir; desteklenmeyen dillerde uygulama İngilizce açılır.
+
+- **Sunucu** (`server/lib/i18n.js`): Dil şu sırayla belirlenir: `X-Biyokart-Lang` başlığı, `bk_lang` çerezi, `Accept-Language`, varsayılan İngilizce. Kullanıcının seçtiği dil ve saat dilimi (`X-Biyokart-TZ`) hesabında saklanır. Hata mesajları, klinik bulgular, yorumlar, enerji bankası, kavram sözlüğü, tahlil kataloğu ve kartlar bu dilde üretilir. "Bugün" kullanıcının kendi saat dilimine göre hesaplanır. Ask Biyokart ve beslenme koçu da cevabını uygulamanın dilinde verir.
+- **Web** (`app/i18n.js`, `app/i18n-en.js`): Sayfadaki Türkçe metinler sözlükten İngilizceye çevrilir. Sonradan eklenen içerik de çevrilir. Sayı içeren metinler `{n} günlük veri` gibi kalıplarla eşleşir. Dil, panelin hesap menüsünden ya da sitedeki ve giriş ekranındaki EN/TR düğmesinden değiştirilir. Yeni bir arayüz metni eklerken İngilizcesini `app/i18n-en.js` sözlüğüne de ekle.
+- **iOS:** `en.lproj` ve `tr.lproj` klasörlerindeki `Localizable.strings` ve `InfoPlist.strings` dosyaları; Sağlık izni açıklaması da bunların içinde.
+- **Android:** `L("Türkçe", "English")` yardımcısı kullanılır. Android 13 ve sonrasında uygulamaya özel dil seçimi `locales_config.xml` ile açılır.
+- **Mağaza metinleri:** [`mobile/STORE.md`](mobile/STORE.md)
+
 ## Sayfalar
 
 | Yol | İçerik |
