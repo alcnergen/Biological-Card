@@ -1425,3 +1425,33 @@ textarea.input { font: inherit; font-size: 15px; line-height: 1.5; resize: verti
   .tab { padding-left: 10px; padding-right: 10px; }
   .tab svg { display: none; }
 }
+
+/* Tahlil raporu okuma (yapay zekâ) */
+.lab-reader { margin: 18px 0 6px; }
+.lab-drop { display: flex; align-items: center; gap: 16px; padding: 18px; border-radius: var(--radius); border: 1.5px dashed rgba(255, 138, 61, 0.55); background: rgba(255, 138, 61, 0.06); cursor: pointer; transition: background-color 0.2s, border-color 0.2s; }
+.lab-drop:hover, .lab-drop.is-over { background: rgba(255, 138, 61, 0.12); border-color: var(--accent); }
+.lab-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.lab-drop:focus-within { box-shadow: 0 0 0 4px rgba(255, 138, 61, 0.18); }
+.lab-drop__icon { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 14px; background: var(--gradient); color: #160b05; }
+.lab-drop__icon svg { width: 22px; height: 22px; }
+.lab-drop__text { display: grid; gap: 4px; }
+.lab-drop__text small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.lab-reading { display: flex; gap: 14px; align-items: center; padding: 18px; border-radius: var(--radius); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); }
+.lab-reading .spinner { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.lab-reading div { display: grid; gap: 2px; }
+.lab-reading small { color: var(--muted); font-size: 13px; }
+.lab-result { display: flex; gap: 12px; padding: 16px; border-radius: var(--radius); background: rgba(61, 220, 151, 0.07); border: 1px solid rgba(61, 220, 151, 0.3); }
+.lab-result > svg { width: 22px; height: 22px; color: var(--success); flex: none; margin-top: 1px; }
+.lab-result > div { display: grid; gap: 8px; font-size: 14px; min-width: 0; }
+.lab-result span { color: var(--muted); line-height: 1.55; }
+.lab-result details { color: var(--muted); font-size: 13px; }
+.lab-result details summary { cursor: pointer; }
+.lab-result details ul { margin-top: 6px; padding-left: 18px; columns: 2; }
+.lab-result .link-btn { justify-self: start; }
+.lab-result--error { background: rgba(255, 94, 87, 0.08); border-color: rgba(255, 94, 87, 0.35); }
+.lab-result--error > svg { color: #ff8a84; }
+.lab-grid .field.is-ai .input { border-color: rgba(61, 220, 151, 0.55); background: rgba(61, 220, 151, 0.05); }
+.lab-grid .field.is-warn .input { border-color: var(--st-watch); background: rgba(250, 178, 25, 0.06); }
+.field-note { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.lab-grid .field.is-warn .field-note { color: var(--st-watch); }
+@media (max-width: 520px) { .lab-result details ul { columns: 1; } }

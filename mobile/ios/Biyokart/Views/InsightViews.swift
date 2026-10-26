@@ -276,7 +276,7 @@ private struct PanelShortcuts: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         HStack(spacing: 12) {
-            shortcut("Kan tahlili ekle", symbol: "testtube.2", tab: "saglik")
+            shortcut("Kan tahlili ekle", symbol: "testtube.2", tab: "tahlil")
             shortcut("Beslenme ve diyetisyen", symbol: "fork.knife", tab: "beslenme")
         }
     }

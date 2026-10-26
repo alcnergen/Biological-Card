@@ -112,6 +112,7 @@ server/lib/findings.js  Kılavuz temelli klinik bulgular
 server/lib/labs.js      Kan testi kataloğu, birim dönüşümleri, referans aralıkları
 server/lib/appointments.js  Diyetisyen profili, boş saatler, randevular, .ics
 server/lib/nutrition.js Beslenme koçu (Claude API, araçlarla kullanıcı verisine erişim)
+server/lib/labreader.js Tahlil raporu okuyucu (PDF/fotoğraf → yapılandırılmış değerler, birim eşleme)
 server/lib/render.js    600×750 SVG kart çizimi
 server/lib/jobs.js      Aşamalı üretim işleri
 server/lib/store.js     Dosya tabanlı depo (data/)
@@ -143,7 +144,8 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `GET /api/summary` (ya da Bearer ile `/api/device/summary`): hesaptaki veriden canlı biyolojik yaş, toparlanma, uyku ve yorumlar
 - Uygulama içi kartlar: `/api/device/dashboard`, `/api/device/cards/…`, `/api/device/jobs…` (Bearer) panelin aynı uçlarını kullanır
 - `POST /api/ingest`: cihazlardan veri alır. Gövdedeki `permissions` alanı izin verilen veri türlerini bildirir; `days` boşsa yalnızca durum güncellenir. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
-- `GET /api/labs`: katalog ve tahliller (her değer için yüksek/düşük/normal) · `POST /api/labs` `{date, note, values: {anahtar: {value, unit}}}` · `DELETE /api/labs/:id`
+- `GET /api/labs`: katalog, tahliller (her değer için yüksek/düşük/normal) ve rapor okumanın açık olup olmadığı (`reader`)
+- `POST /api/labs/read`: gövde PDF, JPG, PNG ya da WEBP (en çok 15 MB). Yapay zekâ raporu okur, değerleri kataloğa eşler, birimleri tanır ve bir **taslak** döner. Hiçbir şey kaydedilmez; kullanıcı panelde kontrol edip `POST /api/labs` ile kaydeder. Dosya diske yazılmaz · `POST /api/labs` `{date, note, values: {anahtar: {value, unit}}}` · `DELETE /api/labs/:id`
 - `GET /api/billing` · `POST /api/billing/checkout`: yalnızca `BILLING_TEST_MODE=1` iken 30 günlük Pro açar
 - `GET /api/experts` · `GET /api/experts/:id/slots` · `GET`/`POST /api/appointments` `{expertId, start, note, shareData}` · `POST /api/appointments/:id/cancel` · `GET /api/appointments/:id/ics`
 - Diyetisyen: `GET`/`PUT /api/expert/me` · `GET /api/expert/appointments` · `PUT /api/expert/appointments/:id/notes` · `GET /api/expert/clients/:userId` (yalnızca danışan veri paylaşımına onay verdiyse ve randevu iptal edilmediyse)
@@ -163,6 +165,7 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 | `ANDROID_CERT_SHA256` | — | Tanımlıysa Android App Links için `assetlinks.json` yayınlanır |
 | `ANTHROPIC_API_KEY` | — | Beslenme koçu için. Yoksa koç kapalıdır, diğer her şey çalışır |
 | `NUTRITION_DAILY_LIMIT` | `60` | Kullanıcı başına günlük koç mesajı |
+| `LAB_READER_DAILY_LIMIT` | `10` | Kullanıcı başına günlük okutulabilecek tahlil raporu |
 | `BILLING_TEST_MODE` | — | `1` ise Pro ödeme alınmadan açılır (yalnızca deneme) |
 | `COOKIE_SECURE` | — | `1` ise çerez yalnızca HTTPS'te gönderilir (proxy `X-Forwarded-Proto: https` gönderiyorsa kendiliğinden açılır) |
 

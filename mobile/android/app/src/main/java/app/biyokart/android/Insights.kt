@@ -344,7 +344,7 @@ private fun PanelShortcuts(main: MainViewModel) {
     val ctx = LocalContext.current
     fun open(tab: String) = main.openPanel(tab) { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(Triple("Kan tahlili ekle", Icons.Filled.Science, "saglik"), Triple("Beslenme ve diyetisyen", Icons.Filled.Restaurant, "beslenme")).forEach { (title, icon, tab) ->
+        listOf(Triple("Kan tahlili ekle", Icons.Filled.Science, "tahlil"), Triple("Beslenme ve diyetisyen", Icons.Filled.Restaurant, "beslenme")).forEach { (title, icon, tab) ->
             Column(
                 Modifier.weight(1f).background(SurfaceColor, RoundedCornerShape(20.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable { open(tab) }.padding(16.dp),

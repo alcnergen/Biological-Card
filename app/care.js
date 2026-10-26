@@ -365,9 +365,110 @@
     $("#lab-date").max = $("#lab-date").value;
     $("#lab-note").value = "";
     $("#labs-error").hidden = true;
+    $("#lab-reader").hidden = !care.labs.reader;
+    $("#lab-drop").hidden = false;
+    $("#lab-reading").hidden = true;
+    $("#lab-result").hidden = true;
+    $("#lab-file").value = "";
+    labDraft = null;
     updateLabCount();
     labsDialog.showModal();
   }
+
+  // ---------- Yapay zekâ ile rapor okuma ----------
+  // Sunucu raporu okuyup bir taslak döner; değerler forma doldurulur, kullanıcı kontrol edip kaydeder.
+  let labDraft = null;
+  async function readLabReport(file) {
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) { toast("Dosya 15 MB'tan büyük.", "error"); return; }
+    $("#lab-drop").hidden = true;
+    $("#lab-result").hidden = true;
+    $("#lab-reading").hidden = false;
+    $("#labs-submit").disabled = true;
+    const started = Date.now();
+    const tick = setInterval(() => {
+      const s = Math.round((Date.now() - started) / 1000);
+      $("#lab-reading-sub").textContent = s < 8 ? "Rapor sayfaları okunuyor…" : s < 20 ? "Değerler kataloğa eşleniyor ve birimler kontrol ediliyor…" : `Neredeyse bitti… (${s} sn)`;
+    }, 1000);
+    try {
+      const res = await fetch("/api/labs/read", { method: "POST", headers: { "X-Biyokart": "1", "Content-Type": file.type || "application/octet-stream" }, body: file, credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Rapor okunamadı.");
+      labDraft = data.draft;
+      applyLabDraft(labDraft);
+    } catch (err) {
+      $("#lab-drop").hidden = false;
+      $("#lab-result").hidden = false;
+      $("#lab-result").className = "lab-result lab-result--error";
+      $("#lab-result").innerHTML = `${icon("alert")}<div><strong>Okunamadı</strong><span>${esc(err.message)}</span></div>`;
+    } finally {
+      clearInterval(tick);
+      $("#lab-reading").hidden = true;
+      $("#labs-submit").disabled = false;
+      $("#lab-file").value = "";
+    }
+  }
+
+  const fmtInput = (v) => String(v).replace(".", ",");
+  function applyLabDraft(d) {
+    $$(".lab-grid .field").forEach((f) => f.classList.remove("is-ai", "is-warn"));
+    $$(".lab-grid .field-note").forEach((n) => n.remove());
+    $$("[data-unit] option[value='']").forEach((o) => o.remove());
+    let filled = 0;
+    const warn = [];
+    for (const item of d.items) {
+      const input = $(`[data-lab="${item.key}"]`);
+      if (!input) continue;
+      input.value = fmtInput(item.value);
+      const sel = $(`[data-unit="${item.key}"]`);
+      if (sel && item.unit) sel.value = item.unit;
+      // Birimi tanınmadıysa varsayılan birimle sessizce kaydedilmesin: kullanıcı seçmeli
+      if (sel && item.status === "unit") {
+        sel.insertAdjacentHTML("afterbegin", '<option value="" disabled>Birim?</option>');
+        sel.value = "";
+      }
+      if (!sel && item.status === "unit") input.value = "";
+      const field = input.closest(".field");
+      field.classList.add("is-ai");
+      const notes = [];
+      if (item.qualifier) notes.push(`Raporda "${item.qualifier}${fmtInput(item.value)}" yazıyor`);
+      if (item.status === "unit") {
+        notes.push(sel ? `Birimi tanınmadı (raporda: ${item.unitInReport || "yok"}); doğru birimi seç` : `Raporda ${fmtInput(item.value)} ${item.unitInReport || ""} yazıyor; ${$(`[data-lab="${item.key}"]`).closest(".unit-input").querySelector("span")?.textContent || "bu birime"} çevirip gir`);
+        warn.push(item.label);
+      }
+      if (item.status === "implausible") { notes.push("Değer bu birimle olağandışı; raporla karşılaştır"); warn.push(item.label); }
+      if (notes.length) {
+        if (item.status !== "ok") field.classList.add("is-warn");
+        field.insertAdjacentHTML("beforeend", `<small class="field-note">${esc(notes.join(" · "))}</small>`);
+      }
+      filled++;
+    }
+    if (d.date) $("#lab-date").value = d.date;
+    if (d.laboratory && !$("#lab-note").value) $("#lab-note").value = d.laboratory;
+    // Klinikteki nabız dinlenik nabız sayılmaz; rapordan yalnızca tansiyon alınır
+    const v = d.vitals.find((x) => x.sbp && x.dbp);
+    $("#lab-result").className = "lab-result";
+    $("#lab-result").innerHTML = `${icon("check")}<div>
+      <strong>${filled} değer dolduruldu${warn.length ? ` · ${warn.length} değeri kontrol et` : ""}</strong>
+      <span>${esc(d.summary)}${d.date ? ` Tarih: ${esc(fmtDateOnly(d.date))}.` : " Raporda tarih bulunamadı; tarihi kontrol et."} Kaydetmeden önce değerleri raporla karşılaştır.</span>
+      ${v ? `<label class="check"><input type="checkbox" id="lab-vitals" checked> Rapordaki tansiyonu (${v.sbp}/${v.dbp} mmHg) ölçümlerime de ekle</label>` : ""}
+      ${d.other.length ? `<details><summary>Biyokart'ın şimdilik kullanmadığı ${d.other.length} sonuç</summary><ul>${d.other.map((o) => `<li>${esc(o.name)}: ${esc(o.value)} ${esc(o.unit || "")}</li>`).join("")}</ul></details>` : ""}
+      <button class="link-btn" type="button" id="lab-reupload">Başka rapor yükle</button>
+    </div>`;
+    $("#lab-result").hidden = false;
+    $("#lab-drop").hidden = true;
+    updateLabCount();
+    $(".lab-grid .field.is-warn input, .lab-grid .field.is-ai input")?.closest(".lab-group")?.scrollIntoView({ block: "nearest" });
+  }
+
+  $("#lab-file").addEventListener("change", (e) => readLabReport(e.target.files[0]));
+  const drop = $("#lab-drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("is-over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("is-over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("is-over"); readLabReport(e.dataTransfer.files[0]); });
+  $("#lab-result").addEventListener("click", (e) => {
+    if (e.target.closest("#lab-reupload")) { $("#lab-drop").hidden = false; $("#lab-file").click(); }
+  });
   function updateLabCount() {
     const n = $$("[data-lab]").filter((i) => i.value.trim()).length;
     const pheno = care.labs.catalog.filter((m) => m.group === "PhenoAge paneli").map((m) => m.key);
@@ -382,14 +483,26 @@
       const v = input.value.trim();
       if (!v) continue;
       const unitSel = $(`[data-unit="${input.dataset.lab}"]`);
+      if (unitSel && !unitSel.value) {
+        $("#labs-error").textContent = `${input.closest(".field").querySelector("label").textContent}: birimi seç.`;
+        $("#labs-error").hidden = false;
+        unitSel.focus();
+        return;
+      }
       values[input.dataset.lab] = { value: v, unit: unitSel ? unitSel.value : undefined };
     }
     const btn = $("#labs-submit");
     btn.disabled = true;
+    const vitals = labDraft && $("#lab-vitals")?.checked ? labDraft.vitals.find((x) => x.sbp && x.dbp) : null;
     try {
-      await api("/api/labs", { method: "POST", body: { date: $("#lab-date").value, note: $("#lab-note").value, values } });
+      if (Object.keys(values).length || !vitals) {
+        await api("/api/labs", { method: "POST", body: { date: $("#lab-date").value, note: $("#lab-note").value, values } });
+      }
+      if (vitals) {
+        await api("/api/health/manual", { method: "POST", body: { date: vitals.date || $("#lab-date").value, sbp: vitals.sbp, dbp: vitals.dbp } });
+      }
       labsDialog.close();
-      toast("Tahlil kaydedildi.");
+      toast(vitals ? "Tahlil ve ölçümler kaydedildi." : "Tahlil kaydedildi.");
       await loadHealth(true);
       B.showView("health");
     } catch (err) {
@@ -852,6 +965,8 @@
     if (e.detail.role === "dietitian") $$("[data-role-label]").forEach((el) => { el.textContent = "Danışanlar"; });
     // Genel bakıştaki biyolojik yaş kutusu da canlı özetten beslensin
     loadHealth();
+    // Uygulamadaki "Kan tahlili ekle" kısayolu: /panel#tahlil doğrudan tahlil penceresini açar
+    if (location.hash === "#tahlil") { history.replaceState(null, "", "/panel#saglik"); openLabs(); }
     onView(B.state.view);
   });
 })();

@@ -48,9 +48,10 @@ docker run -d --name biyokart -p 3000:3000 -v biyokart-data:/data \
 
 | Değişken | Ne işe yarar |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | Beslenme koçu için gerekli. [console.anthropic.com](https://console.anthropic.com) adresinden alınır. Tanımlı değilse koç "bu sunucuda kapalı" der; geri kalan her şey çalışır. |
+| `ANTHROPIC_API_KEY` | Beslenme koçu ve tahlil raporu okuma için gerekli. [console.anthropic.com](https://console.anthropic.com) adresinden alınır. Tanımlı değilse koç "bu sunucuda kapalı" der; geri kalan her şey çalışır. |
 | `BILLING_TEST_MODE=1` | Pro'yu ödeme almadan 30 günlüğüne açar. Yalnızca deneme içindir. |
 | `NUTRITION_DAILY_LIMIT` | Kullanıcı başına günlük koç mesajı sınırı. Varsayılan 60. |
+| `LAB_READER_DAILY_LIMIT` | Kullanıcı başına günlük okutulabilecek tahlil raporu. Varsayılan 10. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | QR bağlantısının doğrudan uygulamayı açması için. Denemede gerekmez. |
 
 ---
@@ -173,6 +174,7 @@ Uygulamada **Verilerimi paylaş**'a dokun ve izin ekranında tüm türleri aç. 
 - **KVKK:**
   - Sağlık verisi özel nitelikli kişisel veridir. Açık rıza metni, aydınlatma metni ve veri işleme envanteri gerekir.
   - Uygulamadaki paylaşım onayı ve randevudaki "verilerimi diyetisyenle paylaş" onayı bunun teknik tarafıdır; hukuki metinler ayrıca hazırlanmalıdır.
+  - Beslenme koçu ve tahlil raporu okuma, veriyi işlenmesi için yurt dışındaki bir yapay zekâ servisine (Anthropic) gönderir. Bu, KVKK'da yurt dışına aktarım sayılır; açık rıza metninde ayrıca belirtilmelidir.
 - **Tıbbi sorumluluk:**
   - Biyokart tanı koymaz; bulgular yayımlanmış kılavuz eşiklerine dayanır ve her ekranda bu belirtilir.
   - Ürünü "tıbbi cihaz" gibi konumlandıran bir pazarlama dili kullanılmamalıdır.

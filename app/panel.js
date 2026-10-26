@@ -1121,7 +1121,7 @@
   window.Biyokart = { api, toast, esc, icon, nf, fmtDate, state, showView, renderStats };
 
   // ---------- Başlat ----------
-  const viewFromHash = () => ({ "#saglik": "health", "#beslenme": "nutrition", "#kartlar": "cards", "#cihazlar": "devices" }[location.hash] || "overview");
+  const viewFromHash = () => ({ "#saglik": "health", "#tahlil": "health", "#beslenme": "nutrition", "#kartlar": "cards", "#cihazlar": "devices" }[location.hash] || "overview");
   showView(viewFromHash(), { push: false });
   window.addEventListener("hashchange", () => {
     if (location.hash === "#yeni") openTool();

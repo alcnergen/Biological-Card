@@ -18,6 +18,7 @@ const { LAB_CATALOG, normalizeLabValues, flag } = require("./lib/labs");
 const { SOURCES } = require("./lib/science");
 const { Appointments } = require("./lib/appointments");
 const { NutritionCoach } = require("./lib/nutrition");
+const { LabReader } = require("./lib/labreader");
 
 const ROOT = path.resolve(__dirname, "..");
 const SAMPLE_FILE = path.join(ROOT, "samples", "ornek-apple-health.xml");
@@ -78,6 +79,21 @@ function send(res, status, body, headers = {}) {
   res.end(payload);
 }
 const fail = (res, status, message) => send(res, status, { error: message });
+
+/** Ham gövdeyi belleğe okur (yalnızca küçük dosyalar: tahlil PDF'i, fotoğraf) */
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) { reject(new UserError("Dosya 15 MB'tan büyük.")); req.resume(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
 
 function readJson(req, limit = 64 * 1024) {
   return new Promise((resolve, reject) => {
@@ -272,6 +288,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
   const health = new HealthStore(dataDir);
   const appointments = new Appointments(store);
   const coach = new NutritionCoach({ dataDir, client: anthropic });
+  const labReader = new LabReader({ client: anthropic });
   const jobs = new Jobs({ pace });
   const loginAttempts = new Map();
 
@@ -458,7 +475,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       const t = crypto.randomBytes(24).toString("base64url");
       // İsteğe bağlı hedef sekme (uygulamadaki "Kan tahlili ekle", "Beslenme koçu" gibi kısayollar)
       const body = await readJson(req).catch(() => ({}));
-      const to = ["saglik", "beslenme", "kartlar", "cihazlar"].includes(body.to) ? body.to : null;
+      const to = ["saglik", "tahlil", "beslenme", "kartlar", "cihazlar"].includes(body.to) ? body.to : null;
       magicLinks.set(t, { userId: user.id, to, expires: Date.now() + 5 * 60 * 1000 });
       return send(res, 201, { url: `${originOf(req)}/giris/tek?t=${t}` });
     }
@@ -590,7 +607,18 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
 
     // --- Kan testleri ---
     if (parts[0] === "labs") {
-      if (m === "GET" && !parts[1]) return send(res, 200, { catalog: LAB_CATALOG, labs: labsView(user) });
+      if (m === "GET" && !parts[1]) return send(res, 200, { catalog: LAB_CATALOG, labs: labsView(user), reader: labReader.enabled });
+      // Yapay zekâ ile rapor okuma: taslak döner, hiçbir şey kaydetmez; kullanıcı kontrol edip POST /api/labs ile kaydeder
+      if (m === "POST" && parts[1] === "read") {
+        const buf = await readRaw(req, 15 * 1024 * 1024 + 1);
+        try {
+          return send(res, 200, { draft: await labReader.read(user.id, buf) });
+        } catch (err) {
+          if (err instanceof UserError) throw err;
+          console.error("Rapor okuma hatası:", err);
+          return fail(res, err && err.status === 429 ? 429 : 502, "Rapor şu an okunamadı, biraz sonra tekrar dene ya da değerleri elle gir.");
+        }
+      }
       if (m === "POST" && !parts[1]) {
         const body = await readJson(req);
         const date = validDate(body.date);

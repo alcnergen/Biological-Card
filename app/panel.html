@@ -253,6 +253,15 @@
         <button class="icon-btn" type="button" data-close aria-label="Kapat"><svg><use href="#i-close"/></svg></button>
       </div>
       <div class="sheet__body">
+        <div class="lab-reader" id="lab-reader" hidden>
+          <label class="lab-drop" id="lab-drop">
+            <input type="file" id="lab-file" accept="application/pdf,image/jpeg,image/png,image/webp">
+            <span class="lab-drop__icon"><svg><use href="#i-upload"/></svg></span>
+            <span class="lab-drop__text"><strong>Raporu yükle, yapay zekâ doldursun</strong><small>e-Nabız ya da laboratuvarın PDF'i veya raporun fotoğrafı. Rapor, okunması için yapay zekâ servisine (Anthropic) gönderilir; Biyokart dosyayı saklamaz. Değerleri kaydetmeden önce sen kontrol edersin.</small></span>
+          </label>
+          <div class="lab-reading" id="lab-reading" hidden><span class="spinner" aria-hidden="true"></span><div><strong>Rapor okunuyor…</strong><small id="lab-reading-sub">Değerler bulunuyor ve birimler eşleniyor. Bu genellikle 15-40 saniye sürer.</small></div></div>
+          <div class="lab-result" id="lab-result" role="status" hidden></div>
+        </div>
         <p class="step-lead">Raporundaki değerleri ve birimlerini gir; bilmediklerini boş bırak. <strong>PhenoAge paneli</strong>ndeki 9 değerin hepsi girilirse biyolojik yaşın kan değerlerinden hesaplanır.</p>
         <div class="labs-top">
           <div class="field"><label for="lab-date">Tahlil tarihi</label><input class="input" id="lab-date" type="date" required></div>
