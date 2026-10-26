@@ -71,11 +71,12 @@ class Api(private val baseUrl: String) {
         try {
             conn.requestMethod = method
             conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setLangHeaders()
             val status = conn.responseCode
-            if (status !in 200..299) throw ApiException("Kart yüklenemedi ($status).", status)
+            if (status !in 200..299) throw ApiException(L("Kart yüklenemedi ($status).", "Couldn't load the card ($status)."), status)
             conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } catch (e: IOException) {
-            throw ApiException("Sunucuya ulaşılamadı.", 0)
+            throw ApiException(L("Sunucuya ulaşılamadı.", "Couldn't reach the server."), 0)
         } finally {
             conn.disconnect()
         }
@@ -86,7 +87,7 @@ class Api(private val baseUrl: String) {
             val conn = try {
                 URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
             } catch (e: Exception) {
-                throw ApiException("Sunucu adresi geçersiz.", 0)
+                throw ApiException(L("Sunucu adresi geçersiz.", "The server address is invalid."), 0)
             }
             try {
                 conn.requestMethod = method
@@ -94,6 +95,7 @@ class Api(private val baseUrl: String) {
                 conn.readTimeout = 60_000
                 conn.setRequestProperty("Accept", "application/json")
                 token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+                conn.setLangHeaders()
                 if (body != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -103,12 +105,18 @@ class Api(private val baseUrl: String) {
                 val stream = if (status in 200..299) conn.inputStream else conn.errorStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 val json = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
-                if (status !in 200..299) throw ApiException(json.optString("error").ifEmpty { "Beklenmeyen bir hata oluştu ($status)." }, status)
+                if (status !in 200..299) throw ApiException(json.optString("error").ifEmpty { L("Beklenmeyen bir hata oluştu ($status).", "An unexpected error occurred ($status).") }, status)
                 json
             } catch (e: IOException) {
-                throw ApiException("Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.", 0)
+                throw ApiException(L("Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.", "Couldn't reach the server. Check your internet connection and the server address."), 0)
             } finally {
                 conn.disconnect()
             }
         }
+}
+
+/** Sunucu hata mesajlarını, bulguları ve önerileri uygulamanın dilinde ve saat diliminde döndürür */
+private fun java.net.HttpURLConnection.setLangHeaders() {
+    setRequestProperty("X-Biyokart-Lang", Lang.code)
+    setRequestProperty("X-Biyokart-TZ", java.util.TimeZone.getDefault().id)
 }

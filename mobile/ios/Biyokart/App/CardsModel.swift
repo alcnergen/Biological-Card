@@ -85,7 +85,7 @@ final class CardsModel: ObservableObject {
                 if job.status == "done" {
                     generation = .done(job)
                 } else {
-                    generation = .failed(job.error ?? "Kart üretilemedi.")
+                    generation = .failed(job.error ?? String(localized: "Kart üretilemedi."))
                 }
             } catch is CancellationError {
                 return

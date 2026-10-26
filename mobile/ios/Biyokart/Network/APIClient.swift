@@ -121,7 +121,7 @@ struct APIClient {
     /// - Parameter to: panelde açılacak sekme (saglik, beslenme, kartlar)
     func webLogin(token: String, to: String? = nil) async throws -> URL {
         let res: [String: String] = try await send("/api/device/web-login", method: "POST", body: to.map { ["to": $0] }, token: token)
-        guard let s = res["url"], let url = URL(string: s) else { throw APIError(message: "Panel bağlantısı alınamadı.", status: 0) }
+        guard let s = res["url"], let url = URL(string: s) else { throw APIError(message: String(localized: "Panel bağlantısı alınamadı."), status: 0) }
         return url
     }
 
@@ -148,12 +148,20 @@ struct APIClient {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
+    /// Uygulamanın görüntülendiği dil: "tr" ya da "en" (diğer bütün diller İngilizce)
+    static var appLanguage: String {
+        Bundle.main.preferredLocalizations.first?.hasPrefix("tr") == true ? "tr" : "en"
+    }
+
     private func raw(_ path: String, method: String, body: Data? = nil, token: String?) async throws -> Data {
-        guard let url = URL(string: path, relativeTo: baseURL) else { throw APIError(message: "Sunucu adresi geçersiz.", status: 0) }
+        guard let url = URL(string: path, relativeTo: baseURL) else { throw APIError(message: String(localized: "Sunucu adresi geçersiz."), status: 0) }
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        // Sunucu hata mesajlarını, bulguları ve önerileri uygulamanın dilinde döndürür
+        request.setValue(Self.appLanguage, forHTTPHeaderField: "X-Biyokart-Lang")
+        request.setValue(TimeZone.current.identifier, forHTTPHeaderField: "X-Biyokart-TZ")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
@@ -163,11 +171,11 @@ struct APIClient {
         do {
             (data, response) = try await URLSession.shared.data(for: request)
         } catch {
-            throw APIError(message: "Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.", status: 0)
+            throw APIError(message: String(localized: "Sunucuya ulaşılamadı. İnternet bağlantını kontrol et."), status: 0)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? "Beklenmeyen bir hata oluştu (\(status))."
+            let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? String(localized: "Beklenmeyen bir hata oluştu (\(status)).")
             throw APIError(message: message, status: status)
         }
         return data

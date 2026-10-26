@@ -60,7 +60,7 @@ object SyncManager {
      */
     suspend fun sync(context: Context): Outcome {
         val prefs = Prefs(context)
-        val token = prefs.token ?: throw ApiException("Biyokart hesabına bağlı değilsin.", 401)
+        val token = prefs.token ?: throw ApiException(L("Biyokart hesabına bağlı değilsin.", "You're not connected to a Biyokart account."), 401)
         val reader = HealthReader(context)
         val today = LocalDate.now()
         val earliest = today.minusDays(HISTORY_DAYS)

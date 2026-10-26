@@ -1,0 +1,136 @@
+/* Biyokart iOS — English. Keys are the Turkish source strings. */
+
+/* Connect */
+"Zaten hesabım var" = "I already have an account";
+"En kolayı paneldeki QR kodu telefonunun kamerasıyla okutmak. Okutamıyorsan kodla ya da e-postanla bağlan." = "The easiest way is to scan the QR code in the dashboard with your phone's camera. If you can't, connect with a code or your email.";
+"Bağlanma yolu" = "How to connect";
+"Kodla bağlan" = "Connect with code";
+"E-posta ile giriş" = "Sign in with email";
+"Panelde **Cihazlar › iPhone ve Apple Watch › Bağla** ekranındaki 6 haneli kodu gir." = "Enter the 6-digit code from **Devices › iPhone and Apple Watch › Connect** in the dashboard.";
+"E-posta" = "Email";
+"Şifre" = "Password";
+"Sunucu adresi" = "Server address";
+"Bağlan" = "Connect";
+
+/* Welcome */
+"Dinlenik nabız ve nabız" = "Resting heart rate and heart rate";
+"HRV ve ritim bildirimleri" = "HRV and rhythm notifications";
+"Tansiyon ve kan oksijeni" = "Blood pressure and blood oxygen";
+"VO₂ maks" = "VO₂ max";
+"Uyku evreleri" = "Sleep stages";
+"Adım ve aktif enerji" = "Steps and active energy";
+"Doğum tarihi ve cinsiyet" = "Date of birth and sex";
+"Saatinin verisi,\ntek dokunuşla." = "Your watch data,\nin one tap.";
+"Paylaşmayı onayla; Apple Watch ve iPhone'unun Sağlık verileri Biyokart'a kendiliğinden eşitlensin, geçmiş 6 ay dahil. Dosya, kod ya da şifre yok." = "Approve sharing and your Apple Watch and iPhone Health data syncs to Biyokart automatically, including the past 6 months. No files, codes or passwords.";
+"%@ hesabına bağlanacak" = "Will connect to %@";
+"Paylaşılacak veriler" = "Data to be shared";
+"Bir sonraki ekranda Apple hangi verilerin paylaşılacağını tek tek sorar; istemediğini kapatabilirsin." = "On the next screen Apple asks about each type of data; you can turn off anything you don't want to share.";
+"Verilerimi Biyokart ile paylaş" = "Share my data with Biyokart";
+"Veriler yalnızca senin Biyokart hesabına gönderilir. Paylaşımı istediğin an Ayarlar › Sağlık › Veri Erişimi ve Aygıtlar › Biyokart'tan kapatabilirsin." = "Data is sent only to your Biyokart account. You can stop sharing anytime in Settings › Health › Data Access & Devices › Biyokart.";
+
+/* Sync tab */
+"Eşitleme açık" = "Sync is on";
+"%lld günlük veri" = "%lld days of data";
+"Hesabın" = "Your account";
+"Son eşitleme %@" = "Last synced %@";
+"Henüz eşitlenmedi" = "Not synced yet";
+"Eşitleniyor…" = "Syncing…";
+"Şimdi eşitle" = "Sync now";
+"Nasıl çalışır?" = "How does it work?";
+"Apple Watch yeni ölçüm yazdığında iOS uygulamayı arka planda uyandırır ve veriler kendiliğinden gönderilir. Uygulamayı açık tutman gerekmez." = "When Apple Watch records a new measurement, iOS wakes the app in the background and the data is sent automatically. You don't need to keep the app open.";
+"Kartlarını panelde gör" = "See your cards in the dashboard";
+"Hesabın bu telefona bağlı. Başka cihazdan da girmek istersen panelde e-posta ekleyebilirsin." = "Your account is tied to this phone. To sign in from other devices too, add an email in the dashboard.";
+"İzinler" = "Permissions";
+"Hangi verilerin okunacağını Sağlık uygulamasından değiştirebilirsin. İzni kaldırdığın veri artık okunmaz ve gönderilmez." = "You can change which data is read in the Health app. Data you remove permission for is no longer read or sent.";
+"Sağlık uygulamasını aç" = "Open the Health app";
+"Bağlantıyı kes" = "Disconnect";
+"Bağlantı kesilsin mi?" = "Disconnect?";
+"Bu iPhone artık veri göndermez. Daha önce gönderilen veriler hesabında kalır; silmek için paneli kullan." = "This iPhone will stop sending data. Data sent earlier stays in your account; use the dashboard to delete it.";
+
+/* Tabs */
+"Bugün" = "Today";
+"Kartlar" = "Cards";
+"Eşitleme" = "Sync";
+
+/* Today */
+"Bu veriden kart oluştur" = "Create a card from this data";
+"Saat" = "Watch";
+"%@ · son %lld gün · %@, %lld yaş\nTahmini değerlerdir, tıbbi teşhis değildir." = "%1$@ · last %2$lld days · %3$@, age %4$lld\nThese are estimates, not a medical diagnosis.";
+"Verilerin geliyor" = "Your data is on its way";
+"Sağlık verilerin eşitlendiğinde biyolojik yaşın, toparlanman ve uykun burada görünecek. Paylaşım izni verdiğinden emin ol." = "Once your Health data syncs, your biological age, recovery and sleep will appear here. Make sure you've allowed sharing.";
+"biyolojik yaş" = "biological age";
+"Bedenin takviminden %lld yaş genç" = "Your body is %lld years younger than the calendar";
+"Takviminden %lld yaş önde" = "%lld years ahead of the calendar";
+"Takviminle aynı ritimde" = "In step with your calendar age";
+"Takvim yaşı %lld" = "Calendar age %lld";
+"Kan değerleriyle (PhenoAge)" = "From blood values (PhenoAge)";
+"Saat verisiyle tahmin" = "Estimate from watch data";
+"Dönem başına göre %@ yıl gençleşti" = "%@ years younger than at the start of the period";
+"Dönem başına göre %@ yıl arttı" = "%@ years older than at the start of the period";
+"Toparlanma" = "Recovery";
+"Dinlenik nabız" = "Resting heart rate";
+"30 gün ortalaması" = "30-day average";
+"Kardiyo: %@" = "Cardio: %@";
+"HRV" = "HRV";
+"Uyku" = "Sleep";
+"%lld sa %lld dk" = "%lldh %lldm";
+"Skor %lld" = "Score %lld";
+"Neler etkiliyor" = "What's driving it";
+"%@%@ yıl" = "%@%@ yrs";
+"Enerji bankası" = "Energy bank";
+"Enerji yüzde %lld, %@" = "Energy %lld percent, %@";
+"%@'de %@ ile uyandın" = "Woke up at %1$@ with %2$@";
+" · 22:00'de tahminen %@" = " · about %@ by 22:00";
+"Acil" = "Urgent";
+"Hekime danış" = "See a doctor";
+"İzle" = "Monitor";
+"Bilgi" = "Info";
+"Klinik bulgular" = "Clinical findings";
+"Tıbbi tanı değildir. Acil belirtilerde 112'yi ara." = "Not a medical diagnosis. For emergency symptoms, call your local emergency number.";
+"Ask Biyokart · verilerini sor" = "Ask Biyokart · ask about your data";
+"Kan tahlili ekle" = "Add blood test";
+"Beslenme ve diyetisyen" = "Nutrition and dietitian";
+"Yorumlar" = "Insights";
+
+/* Cards */
+"Henüz kartın yok" = "No cards yet";
+"Saatinin verisinden ilk kartını oluştur; biyolojik yaş, kalp, uyku ya da toparlanma." = "Create your first card from your watch data: biological age, heart, sleep or recovery.";
+"İlk kartını oluştur" = "Create your first card";
+"Yeni kart" = "New card";
+"Kartı sil" = "Delete card";
+"Kart silinsin mi?" = "Delete this card?";
+"Sil" = "Delete";
+"Tekrar dene" = "Try again";
+"Kapat" = "Close";
+"Hangi hikâyeyi anlatalım?" = "Which story shall we tell?";
+"Renk" = "Color";
+"Otomatik" = "Auto";
+"Kehribar" = "Amber";
+"Mercan" = "Coral";
+"Gece moru" = "Night violet";
+"Nane" = "Mint";
+"Kartı üret" = "Generate card";
+"Kart, hesabındaki saat verisinden üretilir." = "The card is generated from the watch data in your account.";
+"~%lld sn" = "~%lld s";
+"Kartın üretiliyor" = "Generating your card";
+"Kartlarına kaydedildi" = "Saved to your cards";
+"Kaydet" = "Save";
+"Yeniden üret" = "Regenerate";
+"Biyolojik yaş" = "Biological age";
+"Kalp sağlığı" = "Heart health";
+"VO₂ maks, nabız, HRV ve uykudan tek sayı" = "One number from VO₂ max, heart rate, HRV and sleep";
+"Dinlenik nabız ve HRV trendi" = "Resting heart rate and HRV trend";
+"Evreler, süre ve uyku skoru" = "Stages, duration and sleep score";
+"Bugün yüklenmeli mi, dinlenmeli mi?" = "Push today or rest?";
+
+/* Errors and status */
+"Panel bağlantısı alınamadı." = "Couldn't get the dashboard link.";
+"Sunucu adresi geçersiz." = "The server address is invalid.";
+"Sunucuya ulaşılamadı. İnternet bağlantını kontrol et." = "Couldn't reach the server. Check your internet connection.";
+"Beklenmeyen bir hata oluştu (%lld)." = "An unexpected error occurred (%lld).";
+"Sunucu adresi geçersiz. Panel › Cihazlar'daki adresi gir." = "The server address is invalid. Enter the address shown in Dashboard › Devices.";
+"Sağlık izni alınamadı: %@" = "Couldn't get Health permission: %@";
+"%lld günlük veri gönderildi." = "%lld days of data sent.";
+"Gönderilecek yeni veri yok. Sağlık izinlerini kontrol et." = "No new data to send. Check your Health permissions.";
+"Bu cihazın bağlantısı panelden kaldırılmış. Yeniden bağlan." = "This device was removed in the dashboard. Connect again.";
+"Kart üretilemedi." = "The card couldn't be generated.";

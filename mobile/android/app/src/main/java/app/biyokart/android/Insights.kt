@@ -52,11 +52,14 @@ private val MutedColor = Color(0xFFA3A1AD)
 private val SuccessColor = Color(0xFF3DDC97)
 private val WarningColor = Color(0xFFFFC266)
 
-enum class CardKind(val key: String, val title: String, val subtitle: String, val icon: ImageVector) {
-    Age("age", "Biyolojik yaş", "VO₂ maks, nabız, HRV ve uykudan tek sayı", Icons.Filled.Schedule),
-    Heart("heart", "Kalp sağlığı", "Dinlenik nabız ve HRV trendi", Icons.Filled.Favorite),
-    Sleep("sleep", "Uyku", "Evreler, süre ve uyku skoru", Icons.Filled.Bedtime),
-    Recovery("recovery", "Toparlanma", "Bugün yüklenmeli mi, dinlenmeli mi?", Icons.Filled.Bolt),
+enum class CardKind(val key: String, private val trTitle: String, private val enTitle: String, private val trSub: String, private val enSub: String, val icon: ImageVector) {
+    Age("age", "Biyolojik yaş", "Biological age", "VO₂ maks, nabız, HRV ve uykudan tek sayı", "One number from VO₂ max, heart rate, HRV and sleep", Icons.Filled.Schedule),
+    Heart("heart", "Kalp sağlığı", "Heart health", "Dinlenik nabız ve HRV trendi", "Resting heart rate and HRV trend", Icons.Filled.Favorite),
+    Sleep("sleep", "Uyku", "Sleep", "Evreler, süre ve uyku skoru", "Stages, duration and sleep score", Icons.Filled.Bedtime),
+    Recovery("recovery", "Toparlanma", "Recovery", "Bugün yüklenmeli mi, dinlenmeli mi?", "Push today or rest?", Icons.Filled.Bolt);
+
+    val title: String get() = L(trTitle, enTitle)
+    val subtitle: String get() = L(trSub, enSub)
 }
 
 sealed interface Generation {
@@ -66,7 +69,7 @@ sealed interface Generation {
     data class Failed(val message: String) : Generation
 }
 
-/** "Bugün" ve "Kartlar" ekranlarının durumu */
+/** L("Bugün", "Today") ve L("Kartlar", "Cards") ekranlarının durumu */
 class InsightsViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
     private val api get() = Api(prefs.server)
@@ -136,11 +139,11 @@ class InsightsViewModel(app: Application) : AndroidViewModel(app) {
                     generation = Generation.Running(job)
                 }
                 generation = if (job.getString("status") == "done") Generation.Done(job)
-                else Generation.Failed(job.optString("error").ifEmpty { "Kart üretilemedi." })
+                else Generation.Failed(job.optString("error").ifEmpty { L("Kart üretilemedi.", "The card couldn't be generated.") })
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                generation = Generation.Failed(e.message ?: "Kart üretilemedi.")
+                generation = Generation.Failed(e.message ?: L("Kart üretilemedi.", "The card couldn't be generated."))
             }
         }
     }
@@ -229,9 +232,9 @@ private fun recoveryColor(score: Int) = if (score >= 70) SuccessColor else if (s
 // --- Sekmeler ---------------------------------------------------------------------------------
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Today("Bugün", Icons.Filled.MonitorHeart),
-    Cards("Kartlar", Icons.Filled.ViewAgenda),
-    Sync("Eşitleme", Icons.Filled.Sync),
+    Today(L("Bugün", "Today"), Icons.Filled.MonitorHeart),
+    Cards(L("Kartlar", "Cards"), Icons.Filled.ViewAgenda),
+    Sync(L("Eşitleme", "Sync"), Icons.Filled.Sync),
 }
 
 @Composable
@@ -272,15 +275,15 @@ fun MainTabs(main: MainViewModel, syncTab: @Composable () -> Unit) {
 @Composable
 private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Bugün", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        Text(L("Bugün", "Today"), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
         val s = vm.summary
         when {
             s == null -> Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = AccentColor) }
             s.optBoolean("empty") -> Panel {
                 Icon(Icons.Filled.Watch, null, tint = AccentColor, modifier = Modifier.size(36.dp))
-                Text("Verilerin geliyor", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Sağlık verilerin eşitlendiğinde biyolojik yaşın, toparlanman ve uykun burada görünecek. Paylaşım izni verdiğinden emin ol.", color = MutedColor)
-                BigButton(if (main.syncing) "Eşitleniyor…" else "Şimdi eşitle") { main.syncNow() }
+                Text(L("Verilerin geliyor", "Your data is on its way"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(L("Sağlık verilerin eşitlendiğinde biyolojik yaşın, toparlanman ve uykun burada görünecek. Paylaşım izni verdiğinden emin ol.", "Once your health data syncs, your biological age, recovery and sleep will appear here. Make sure you've allowed sharing."), color = MutedColor)
+                BigButton(if (main.syncing) L("Eşitleniyor…", "Syncing…") else L("Şimdi eşitle", "Sync now")) { main.syncNow() }
             }
             else -> {
                 s.optJSONObject("energy")?.let { EnergyPanel(it) }
@@ -290,22 +293,22 @@ private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: (
                 PanelShortcuts(main)
                 s.optJSONObject("bioAge")?.optJSONArray("factors")?.takeIf { it.length() > 0 }?.let { arr ->
                     Panel {
-                        Text("Neler etkiliyor", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(L("Neler etkiliyor", "What's driving it"), color = Color.White, fontWeight = FontWeight.Bold)
                         for (i in 0 until arr.length()) {
                             val f = arr.getJSONObject(i)
                             val y = f.optDouble("years")
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(f.optString("label"), color = Color.White, fontSize = 15.sp)
-                                Text(String.format("%s%.1f yıl", if (y > 0) "+" else "", y), color = if (y <= 0) SuccessColor else WarningColor, fontWeight = FontWeight.Bold)
+                                Text(String.format(L("%s%.1f yıl", "%s%.1f yrs"), if (y > 0) "+" else "", y), color = if (y <= 0) SuccessColor else WarningColor, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
                 s.optJSONArray("insights")?.let { Insights(List(it.length()) { i -> it.getString(i) }) }
-                BigButton("Bu veriden kart oluştur", onNewCard)
+                BigButton(L("Bu veriden kart oluştur", "Create a card from this data"), onNewCard)
                 val p = s.optJSONObject("period")
                 val prof = s.optJSONObject("profile")
-                Text("${s.optString("source")} · son ${p?.optInt("days")} gün · ${prof?.optString("sexLabel")}, ${prof?.optInt("age")} yaş\nTahmini değerlerdir, tıbbi teşhis değildir.",
+                Text(L("${s.optString("source")} · son ${p?.optInt("days")} gün · ${prof?.optString("sexLabel")}, ${prof?.optInt("age")} yaş\nTahmini değerlerdir, tıbbi teşhis değildir.", "${s.optString("source")} · last ${p?.optInt("days")} days · ${prof?.optString("sexLabel")}, age ${prof?.optInt("age")}\nThese are estimates, not a medical diagnosis."),
                     color = MutedColor, fontSize = 12.sp)
             }
         }
@@ -321,14 +324,14 @@ private fun EnergyPanel(e: JSONObject) {
     val points = e.optJSONArray("timeline")?.let { arr -> List(arr.length()) { i -> arr.getJSONObject(i).let { it.optDouble("t").toFloat() to it.optDouble("level").toFloat() } } }.orEmpty()
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Enerji bankası", color = Color.White, fontWeight = FontWeight.Bold)
+            Text(L("Enerji bankası", "Energy bank"), color = Color.White, fontWeight = FontWeight.Bold)
             Text(e.optJSONObject("status")?.optString("label").orEmpty(), color = MutedColor, fontWeight = FontWeight.Bold)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.weight(1f).height(44.dp).border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(4.dp)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth((level / 100f).coerceIn(0.03f, 1f)).background(color, RoundedCornerShape(7.dp)))
             }
-            Text("%${level.toInt()}", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+            Text(pct(level.toInt()), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
         }
         if (points.size > 1) {
             Canvas(Modifier.fillMaxWidth().height(70.dp)) {
@@ -339,7 +342,7 @@ private fun EnergyPanel(e: JSONObject) {
             }
         }
         val forecast = e.optDouble("forecast").takeIf { !it.isNaN() }
-        Text("${e.optString("wakeAt")}'de %${e.optDouble("start").toInt()} ile uyandın" + (forecast?.let { " · 22:00'de tahminen %${it.toInt()}" } ?: ""), color = MutedColor, fontSize = 13.sp)
+        Text(L("${e.optString("wakeAt")}'de ${pct(e.optDouble("start").toInt())} ile uyandın", "Woke up at ${e.optString("wakeAt")} with ${pct(e.optDouble("start").toInt())}") + (forecast?.let { L(" · 22:00'de tahminen ${pct(it.toInt())}", " · about ${pct(it.toInt())} by 22:00") } ?: ""), color = MutedColor, fontSize = 13.sp)
         Text(e.optString("advice"), color = Color.White, fontSize = 15.sp)
     }
 }
@@ -348,14 +351,14 @@ private fun EnergyPanel(e: JSONObject) {
 @Composable
 private fun Findings(arr: org.json.JSONArray) {
     Panel {
-        Text("Klinik bulgular", color = Color.White, fontWeight = FontWeight.Bold)
+        Text(L("Klinik bulgular", "Clinical findings"), color = Color.White, fontWeight = FontWeight.Bold)
         for (i in 0 until arr.length()) {
             val f = arr.getJSONObject(i)
             val (label, color, icon) = when (f.optString("severity")) {
-                "urgent" -> Triple("Acil", Color(0xFFD03B3B), Icons.Filled.Warning)
-                "consult" -> Triple("Hekime danış", Color(0xFFEC835A), Icons.Filled.Warning)
-                "watch" -> Triple("İzle", Color(0xFFFAB219), Icons.Filled.Visibility)
-                else -> Triple("Bilgi", MutedColor, Icons.Filled.Info)
+                "urgent" -> Triple(L("Acil", "Urgent"), Color(0xFFD03B3B), Icons.Filled.Warning)
+                "consult" -> Triple(L("Hekime danış", "See a doctor"), Color(0xFFEC835A), Icons.Filled.Warning)
+                "watch" -> Triple(L("İzle", "Monitor"), Color(0xFFFAB219), Icons.Filled.Visibility)
+                else -> Triple(L("Bilgi", "Info"), MutedColor, Icons.Filled.Info)
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,7 +369,7 @@ private fun Findings(arr: org.json.JSONArray) {
                 Text(f.optString("detail"), color = MutedColor, fontSize = 13.sp)
             }
         }
-        Text("Tıbbi tanı değildir. Acil belirtilerde 112'yi ara.", color = MutedColor, fontSize = 11.sp)
+        Text(L("Tıbbi tanı değildir. Acil belirtilerde 112'yi ara.", "Not a medical diagnosis. For emergency symptoms, call your local emergency number."), color = MutedColor, fontSize = 11.sp)
     }
 }
 
@@ -381,10 +384,10 @@ private fun PanelShortcuts(main: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Filled.AutoAwesome, null, tint = AccentColor)
-        Text("Ask Biyokart · verilerini sor", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(L("Ask Biyokart · verilerini sor", "Ask Biyokart · ask about your data"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(Triple("Kan tahlili ekle", Icons.Filled.Science, "tahlil"), Triple("Beslenme ve diyetisyen", Icons.Filled.Restaurant, "beslenme")).forEach { (title, icon, tab) ->
+        listOf(Triple(L("Kan tahlili ekle", "Add blood test"), Icons.Filled.Science, "tahlil"), Triple(L("Beslenme ve diyetisyen", "Nutrition and dietitian"), Icons.Filled.Restaurant, "beslenme")).forEach { (title, icon, tab) ->
             Column(
                 Modifier.weight(1f).background(SurfaceColor, RoundedCornerShape(20.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable { open(tab) }.padding(16.dp),
@@ -409,17 +412,17 @@ private fun BioAge(s: JSONObject) {
                 Ring((value / (age + 15)).toFloat(), AccentColor, 14.dp, Modifier.fillMaxSize())
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${Math.round(value)}", fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                    Text("biyolojik yaş", fontSize = 12.sp, color = MutedColor)
+                    Text(L("biyolojik yaş", "biological age"), fontSize = 12.sp, color = MutedColor)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(when {
-                    delta < 0 -> "Bedenin takviminden ${-delta} yaş genç"
-                    delta > 0 -> "Takviminden $delta yaş önde"
-                    else -> "Takviminle aynı ritimde"
+                    delta < 0 -> L("Bedenin takviminden ${-delta} yaş genç", "Your body is ${-delta} years younger than the calendar")
+                    delta > 0 -> L("Takviminden $delta yaş önde", "$delta years ahead of the calendar")
+                    else -> L("Takviminle aynı ritimde", "In step with your calendar age")
                 }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("Takvim yaşı ${age.toInt()}", color = MutedColor)
-                Text(if (b.optString("method") == "phenoage") "Kan değerleriyle (PhenoAge)" else "Saat verisiyle tahmin", color = AccentColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(L("Takvim yaşı ${age.toInt()}", "Calendar age ${age.toInt()}"), color = MutedColor)
+                Text(if (b.optString("method") == "phenoage") L("Kan değerleriyle (PhenoAge)", "From blood values (PhenoAge)") else L("Saat verisiyle tahmin", "Estimate from watch data"), color = AccentColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -431,19 +434,19 @@ private fun Metrics(s: JSONObject) {
     val tiles = buildList<@Composable () -> Unit> {
         s.optJSONObject("recovery")?.let { r ->
             val score = r.optInt("score")
-            add { Tile("Toparlanma", "%$score", r.optString("label"), recoveryColor(score), score / 100f) }
+            add { Tile(L("Toparlanma", "Recovery"), pct(score), r.optString("label"), recoveryColor(score), score / 100f) }
         }
         m.num("rhr")?.let { v ->
             val t = s.optJSONObject("trend")?.num("rhr")
-            add { Tile("Dinlenik nabız", "${v.toInt()} bpm", t?.let { if (it < 0) "▼ %.1f bpm".format(-it) else "▲ %.1f bpm".format(it) } ?: "30 gün ortalaması", CoralColor) }
+            add { Tile(L("Dinlenik nabız", "Resting heart rate"), "${v.toInt()} bpm", t?.let { if (it < 0) "▼ %.1f bpm".format(-it) else "▲ %.1f bpm".format(it) } ?: L("30 gün ortalaması", "30-day average"), CoralColor) }
         }
         m.num("hrv")?.let { v ->
             val level = s.optJSONObject("heart")?.optString("level")?.takeIf { it.isNotEmpty() && it != "null" }
-            add { Tile("HRV", "${v.toInt()} ms", level?.let { "Kardiyo: $it" } ?: "30 gün ortalaması", VioletColor) }
+            add { Tile("HRV", "${v.toInt()} ms", level?.let { L("Kardiyo: $it", "Cardio: $it") } ?: L("30 gün ortalaması", "30-day average"), VioletColor) }
         }
         s.optJSONObject("sleep")?.let { sl ->
             val h = sl.optDouble("avgH")
-            if (!h.isNaN()) add { Tile("Uyku", "${h.toInt()} sa ${((h - h.toInt()) * 60).toInt()} dk", "Skor ${sl.optInt("score")}", VioletColor, sl.optInt("score") / 100f) }
+            if (!h.isNaN()) add { Tile(L("Uyku", "Sleep"), L("${h.toInt()} sa ${((h - h.toInt()) * 60).toInt()} dk", "${h.toInt()}h ${((h - h.toInt()) * 60).toInt()}m"), L("Skor ${sl.optInt("score")}", "Score ${sl.optInt("score")}"), VioletColor, sl.optInt("score") / 100f) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -475,7 +478,7 @@ private fun Tile(title: String, value: String, note: String, color: Color, ring:
 @Composable
 private fun Insights(items: List<String>) {
     Panel {
-        Text("Yorumlar", color = Color.White, fontWeight = FontWeight.Bold)
+        Text(L("Yorumlar", "Insights"), color = Color.White, fontWeight = FontWeight.Bold)
         items.forEach { text ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.padding(top = 8.dp).size(6.dp).background(AccentColor, CircleShape))
@@ -505,14 +508,14 @@ private fun CardThumb(vm: InsightsViewModel, card: JSONObject, modifier: Modifie
 private fun CardsScreen(vm: InsightsViewModel, onOpen: (JSONObject) -> Unit, onNewCard: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Kartlar", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            IconButton(onClick = onNewCard) { Icon(Icons.Filled.AddCircle, "Yeni kart", tint = AccentColor, modifier = Modifier.size(32.dp)) }
+            Text(L("Kartlar", "Cards"), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            IconButton(onClick = onNewCard) { Icon(Icons.Filled.AddCircle, L("Yeni kart", "New card"), tint = AccentColor, modifier = Modifier.size(32.dp)) }
         }
         if (vm.cards.isEmpty() && !vm.loading) {
             Panel {
-                Text("Henüz kartın yok", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Saatinin verisinden ilk kartını oluştur; biyolojik yaş, kalp, uyku ya da toparlanma.", color = MutedColor)
-                BigButton("İlk kartını oluştur", onNewCard)
+                Text(L("Henüz kartın yok", "No cards yet"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(L("Saatinin verisinden ilk kartını oluştur; biyolojik yaş, kalp, uyku ya da toparlanma.", "Create your first card from your watch data: biological age, heart, sleep or recovery."), color = MutedColor)
+                BigButton(L("İlk kartını oluştur", "Create your first card"), onNewCard)
             }
         }
         vm.cards.chunked(2).forEach { row ->
@@ -535,25 +538,25 @@ private fun CardDetailScreen(vm: InsightsViewModel, card: JSONObject, onBack: ()
     var confirm by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) { Text("‹ Kartlar", color = AccentColor) }
+        TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) { Text(L("‹ Kartlar", "‹ Cards"), color = AccentColor) }
         CardThumb(vm, card, Modifier.fillMaxWidth())
         Text(card.optString("typeLabel").uppercase(), color = AccentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Text(card.optString("title"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(relative(card.optString("createdAt")), color = MutedColor)
-        TextButton(onClick = { confirm = true }, contentPadding = PaddingValues(0.dp)) { Text("Kartı sil", color = Color(0xFFFF8A84)) }
+        TextButton(onClick = { confirm = true }, contentPadding = PaddingValues(0.dp)) { Text(L("Kartı sil", "Delete card"), color = Color(0xFFFF8A84)) }
     }
     if (confirm) {
-        AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Kart silinsin mi?") },
-            confirmButton = { TextButton(onClick = { confirm = false; vm.delete(card.getString("id")); onBack() }) { Text("Sil", color = Color(0xFFFF8A84)) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } })
+        AlertDialog(onDismissRequest = { confirm = false }, title = { Text(L("Kart silinsin mi?", "Delete this card?")) },
+            confirmButton = { TextButton(onClick = { confirm = false; vm.delete(card.getString("id")); onBack() }) { Text(L("Sil", "Delete"), color = Color(0xFFFF8A84)) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(L("Vazgeç", "Cancel")) } })
     }
 }
 
 // --- Yeni kart --------------------------------------------------------------------------------
 
-private val THEMES = listOf(
-    Triple("auto", "Otomatik", AccentColor), Triple("amber", "Kehribar", AccentColor), Triple("coral", "Mercan", CoralColor),
-    Triple("violet", "Gece moru", Color(0xFF8C7CFF)), Triple("mint", "Nane", SuccessColor),
+private val THEMES get() = listOf(
+    Triple("auto", L("Otomatik", "Auto"), AccentColor), Triple("amber", L("Kehribar", "Amber"), AccentColor), Triple("coral", L("Mercan", "Coral"), CoralColor),
+    Triple("violet", L("Gece moru", "Night violet"), Color(0xFF8C7CFF)), Triple("mint", L("Nane", "Mint"), SuccessColor),
 )
 
 @Composable
@@ -563,12 +566,12 @@ private fun NewCardScreen(vm: InsightsViewModel, onClose: () -> Unit) {
     BackHandler(enabled = vm.generation !is Generation.Running, onBack = onClose)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Yeni kart", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            if (vm.generation !is Generation.Running) TextButton(onClick = onClose) { Text("Kapat", color = AccentColor) }
+            Text(L("Yeni kart", "New card"), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            if (vm.generation !is Generation.Running) TextButton(onClick = onClose) { Text(L("Kapat", "Close"), color = AccentColor) }
         }
         when (val g = vm.generation) {
             Generation.Idle -> {
-                Text("Hangi hikâyeyi anlatalım?", color = MutedColor)
+                Text(L("Hangi hikâyeyi anlatalım?", "Which story shall we tell?"), color = MutedColor)
                 CardKind.entries.forEach { k ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(SurfaceColor)
@@ -584,7 +587,7 @@ private fun NewCardScreen(vm: InsightsViewModel, onClose: () -> Unit) {
                         if (kind == k) Icon(Icons.Filled.CheckCircle, null, tint = AccentColor)
                     }
                 }
-                Text("Renk", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(L("Renk", "Color"), color = Color.White, fontWeight = FontWeight.Bold)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     THEMES.forEach { (key, label, color) ->
                         Row(
@@ -597,8 +600,8 @@ private fun NewCardScreen(vm: InsightsViewModel, onClose: () -> Unit) {
                         }
                     }
                 }
-                BigButton("Kartı üret") { vm.generate(kind, theme) }
-                Text("Kart, hesabındaki saat verisinden üretilir.", color = MutedColor, fontSize = 12.sp)
+                BigButton(L("Kartı üret", "Generate card")) { vm.generate(kind, theme) }
+                Text(L("Kart, hesabındaki saat verisinden üretilir.", "The card is generated from the watch data in your account."), color = MutedColor, fontSize = 12.sp)
             }
             is Generation.Running -> {
                 val job = g.job
@@ -607,13 +610,13 @@ private fun NewCardScreen(vm: InsightsViewModel, onClose: () -> Unit) {
                     Box(Modifier.size(180.dp), contentAlignment = Alignment.Center) {
                         Ring(progress / 100f, AccentColor, 12.dp, Modifier.fillMaxSize())
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("%$progress", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            Text(pct(progress), fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                             val eta = job.optInt("etaMs")
-                            if (eta > 0) Text("~${eta / 1000 + 1} sn", color = MutedColor, fontSize = 12.sp)
+                            if (eta > 0) Text(L("~${eta / 1000 + 1} sn", "~${eta / 1000 + 1} s"), color = MutedColor, fontSize = 12.sp)
                         }
                     }
                 }
-                Text("Kartın üretiliyor", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(L("Kartın üretiliyor", "Generating your card"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 val stages = job.optJSONArray("stages")
                 if (stages != null) for (i in 0 until stages.length()) {
                     val st = stages.getJSONObject(i)
@@ -638,16 +641,16 @@ private fun NewCardScreen(vm: InsightsViewModel, onClose: () -> Unit) {
                 if (vm.savedCardId != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.CheckCircle, null, tint = SuccessColor)
-                        Text("Kartlarına kaydedildi", color = SuccessColor, fontWeight = FontWeight.Bold)
+                        Text(L("Kartlarına kaydedildi", "Saved to your cards"), color = SuccessColor, fontWeight = FontWeight.Bold)
                     }
-                } else BigButton("Kaydet") { vm.save() }
+                } else BigButton(L("Kaydet", "Save")) { vm.save() }
                 OutlinedButton(onClick = { vm.regenerate() }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = CircleShape) {
-                    Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Yeniden üret")
+                    Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(8.dp)); Text(L("Yeniden üret", "Regenerate"))
                 }
             }
             is Generation.Failed -> {
                 Text(g.message, color = Color(0xFFFFB0AB))
-                BigButton("Tekrar dene") { vm.generate(kind, theme) }
+                BigButton(L("Tekrar dene", "Try again")) { vm.generate(kind, theme) }
             }
         }
     }

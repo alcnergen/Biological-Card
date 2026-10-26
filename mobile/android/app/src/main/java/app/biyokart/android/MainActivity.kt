@@ -160,7 +160,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         granted = HealthReader.DATA_PERMISSIONS.filterValues { it in result }.keys.toList() +
             HealthReader.EXTRA_PERMISSIONS.filterValues { it in result }.keys
         if (granted.none { it in HealthReader.DATA_PERMISSIONS }) {
-            error = "Hiçbir sağlık verisine izin verilmedi. Kart üretmek için en az birini açmalısın."
+            error = L("Hiçbir sağlık verisine izin verilmedi. Kart üretmek için en az birini açmalısın.", "No health data was allowed. Turn on at least one type to generate cards.")
             return@launch
         }
         error = null
@@ -174,15 +174,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         syncing = true; error = null
         try {
             val out = SyncManager.sync(getApplication())
-            info = if (out.days > 0) "${out.days} günlük veri gönderildi." else "Gönderilecek yeni veri yok."
+            info = if (out.days > 0) L("${out.days} günlük veri gönderildi.", "${out.days} days of data sent.") else L("Gönderilecek yeni veri yok.", "No new data to send.")
             lastSyncAt = prefs.lastSyncAt
             loadStatus()
         } catch (e: ApiException) {
-            if (e.isUnauthorized) signOut("Bu telefonun bağlantısı panelden kaldırılmış. Yeniden bağlan.") else error = e.message
+            if (e.isUnauthorized) signOut(L("Bu telefonun bağlantısı panelden kaldırılmış. Yeniden bağlan.", "This phone was removed in the dashboard. Connect again.")) else error = e.message
         } catch (e: SecurityException) {
-            error = "Health Connect okumaya izin vermedi. İzinleri kontrol et."
+            error = L("Health Connect okumaya izin vermedi. İzinleri kontrol et.", "Health Connect didn't allow reading. Check the permissions.")
         } catch (e: Exception) {
-            error = e.message ?: "Eşitleme başarısız oldu."
+            error = e.message ?: L("Eşitleme başarısız oldu.", "Sync failed.")
         } finally { syncing = false }
     }
 
@@ -193,7 +193,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             totalDays = s.getJSONObject("health").optInt("totalDays")
             panelUrl = s.optString("panel")
         } catch (e: ApiException) {
-            if (e.isUnauthorized) signOut("Bu telefonun bağlantısı panelden kaldırılmış. Yeniden bağlan.")
+            if (e.isUnauthorized) signOut(L("Bu telefonun bağlantısı panelden kaldırılmış. Yeniden bağlan.", "This phone was removed in the dashboard. Connect again."))
         } catch (_: Exception) { }
     }
 
@@ -338,18 +338,18 @@ private fun Headline(title: String, body: String) {
 @Composable
 private fun NoHealthConnectScreen(onInstall: () -> Unit) = Screen {
     Logo()
-    Headline("Health Connect gerekli", "Saatinin verisi telefonda Health Connect'te toplanır. Biyokart bu veriyi okuyabilmek için Health Connect'e ihtiyaç duyar.")
-    PrimaryButton("Health Connect'i yükle", onClick = onInstall)
+    Headline(L("Health Connect gerekli", "Health Connect is required"), L("Saatinin verisi telefonda Health Connect'te toplanır. Biyokart bu veriyi okuyabilmek için Health Connect'e ihtiyaç duyar.", "Your watch data is collected in Health Connect on your phone. Biyokart needs Health Connect to read it."))
+    PrimaryButton(L("Health Connect'i yükle", "Install Health Connect"), onClick = onInstall)
 }
 
 private val SHARED_DATA = listOf(
-    Icons.Filled.Favorite to "Dinlenik nabız ve nabız",
-    Icons.Filled.MonitorHeart to "Kalp atış hızı değişkenliği (HRV)",
-    Icons.Filled.Bloodtype to "Tansiyon ve kan oksijeni",
-    Icons.Filled.Air to "VO₂ maks",
-    Icons.Filled.Bedtime to "Uyku evreleri",
-    Icons.Filled.DirectionsWalk to "Adım ve aktif kalori",
-    Icons.Filled.History to "Son 6 ayın geçmişi",
+    Icons.Filled.Favorite to L("Dinlenik nabız ve nabız", "Resting heart rate and heart rate"),
+    Icons.Filled.MonitorHeart to L("Kalp atış hızı değişkenliği (HRV)", "Heart rate variability (HRV)"),
+    Icons.Filled.Bloodtype to L("Tansiyon ve kan oksijeni", "Blood pressure and blood oxygen"),
+    Icons.Filled.Air to L("VO₂ maks", "VO₂ max"),
+    Icons.Filled.Bedtime to L("Uyku evreleri", "Sleep stages"),
+    Icons.Filled.DirectionsWalk to L("Adım ve aktif kalori", "Steps and active calories"),
+    Icons.Filled.History to L("Son 6 ayın geçmişi", "History of the last 6 months"),
 )
 
 /** İlk ekran. Tek iş: kullanıcıdan sağlık verisini paylaşma onayı almak. */
@@ -357,29 +357,29 @@ private val SHARED_DATA = listOf(
 private fun WelcomeScreen(vm: MainViewModel, onShare: () -> Unit) = Screen {
     var showAccount by remember { mutableStateOf(false) }
     Logo()
-    Headline("Saatinin verisi,\ntek dokunuşla.", "Paylaşmayı onayla; Galaxy Watch, Pixel Watch, Garmin ya da Fitbit verilerin Health Connect üzerinden Biyokart'a kendiliğinden eşitlensin. Dosya, kod ya da şifre yok.")
+    Headline(L("Saatinin verisi,\ntek dokunuşla.", "Your watch data,\nin one tap."), L("Paylaşmayı onayla; Galaxy Watch, Pixel Watch, Garmin ya da Fitbit verilerin Health Connect üzerinden Biyokart'a kendiliğinden eşitlensin. Dosya, kod ya da şifre yok.", "Approve sharing and your Galaxy Watch, Pixel Watch, Garmin or Fitbit data syncs to Biyokart automatically through Health Connect. No files, codes or passwords."))
     vm.userEmail?.let {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Link, null, tint = Success, modifier = Modifier.size(18.dp))
-            Text("$it hesabına bağlanacak", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(L("$it hesabına bağlanacak", "Will connect to $it"), color = Success, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
     }
     Card {
-        Text("Paylaşılacak veriler", color = Color.White, fontWeight = FontWeight.Bold)
+        Text(L("Paylaşılacak veriler", "Data to be shared"), color = Color.White, fontWeight = FontWeight.Bold)
         SHARED_DATA.forEach { (icon, title) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Icon(icon, null, tint = Accent, modifier = Modifier.size(22.dp))
                 Text(title, color = Color.White, fontSize = 15.sp)
             }
         }
-        Text("Bir sonraki ekranda Health Connect hangi verilerin paylaşılacağını tek tek sorar; istemediğini kapatabilirsin.", color = Muted, fontSize = 13.sp)
+        Text(L("Bir sonraki ekranda Health Connect hangi verilerin paylaşılacağını tek tek sorar; istemediğini kapatabilirsin.", "On the next screen Health Connect asks about each type of data; you can turn off anything you don't want to share."), color = Muted, fontSize = 13.sp)
     }
     ErrorText(vm.error)
-    PrimaryButton("Verilerimi Biyokart ile paylaş", busy = vm.busy, onClick = onShare)
-    Text("Veriler yalnızca senin Biyokart hesabına gönderilir. Paylaşımı istediğin an Ayarlar › Health Connect › Uygulama izinleri › Biyokart'tan kapatabilirsin.",
+    PrimaryButton(L("Verilerimi Biyokart ile paylaş", "Share my data with Biyokart"), busy = vm.busy, onClick = onShare)
+    Text(L("Veriler yalnızca senin Biyokart hesabına gönderilir. Paylaşımı istediğin an Ayarlar › Health Connect › Uygulama izinleri › Biyokart'tan kapatabilirsin.", "Data is sent only to your Biyokart account. You can stop sharing anytime in Settings › Health Connect › App permissions › Biyokart."),
         color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
     if (vm.userEmail == null) {
-        TextButton(onClick = { showAccount = !showAccount }, modifier = Modifier.fillMaxWidth()) { Text("Zaten hesabım var") }
+        TextButton(onClick = { showAccount = !showAccount }, modifier = Modifier.fillMaxWidth()) { Text(L("Zaten hesabım var", "I already have an account")) }
         if (showAccount) AccountConnect(vm)
     }
 }
@@ -392,10 +392,10 @@ private fun AccountConnect(vm: MainViewModel) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     Card {
-        Text("En kolayı paneldeki QR kodu telefonunun kamerasıyla okutmak. Okutamıyorsan:", color = Muted, fontSize = 14.sp)
+        Text(L("En kolayı paneldeki QR kodu telefonunun kamerasıyla okutmak. Okutamıyorsan:", "The easiest way is to scan the QR code in the dashboard with your phone's camera. If you can't:"), color = Muted, fontSize = 14.sp)
         TabRow(selectedTabIndex = if (useCode) 0 else 1, containerColor = Surface, contentColor = Accent) {
-            Tab(selected = useCode, onClick = { useCode = true }, text = { Text("Kodla") })
-            Tab(selected = !useCode, onClick = { useCode = false }, text = { Text("E-posta ile") })
+            Tab(selected = useCode, onClick = { useCode = true }, text = { Text(L("Kodla", "With code")) })
+            Tab(selected = !useCode, onClick = { useCode = false }, text = { Text(L("E-posta ile", "With email")) })
         }
         if (useCode) {
             OutlinedTextField(
@@ -405,23 +405,23 @@ private fun AccountConnect(vm: MainViewModel) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             )
         } else {
-            OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("E-posta") }, singleLine = true,
+            OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text(L("E-posta", "Email")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Şifre") }, singleLine = true,
+            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(L("Şifre", "Password")) }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         }
-        OutlinedTextField(vm.server, { vm.server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Sunucu adresi") },
+        OutlinedTextField(vm.server, { vm.server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(L("Sunucu adresi", "Server address")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        PrimaryButton("Bağlan", busy = vm.busy, enabled = if (useCode) code.length == 6 else email.isNotBlank() && password.isNotEmpty()) {
+        PrimaryButton(L("Bağlan", "Connect"), busy = vm.busy, enabled = if (useCode) code.length == 6 else email.isNotBlank() && password.isNotEmpty()) {
             if (useCode) vm.connectWithCode(code) else vm.connectWithEmail(email, password)
         }
     }
 }
 
-private val LABELS = mapOf(
-    "rhr" to "Dinlenik nabız", "hr" to "Nabız", "hrv" to "HRV", "vo2" to "VO₂ maks", "steps" to "Adım",
-    "energy" to "Aktif kalori", "sleep" to "Uyku", "spo2" to "Kan oksijeni", "resp" to "Solunum", "bp" to "Tansiyon",
-    "history" to "Geçmiş veri", "background" to "Arka plan",
+private val LABELS get() = mapOf(
+    "rhr" to L("Dinlenik nabız", "Resting heart rate"), "hr" to L("Nabız", "Heart rate"), "hrv" to "HRV", "vo2" to L("VO₂ maks", "VO₂ max"), "steps" to L("Adım", "Steps"),
+    "energy" to L("Aktif kalori", "Active calories"), "sleep" to L("Uyku", "Sleep"), "spo2" to L("Kan oksijeni", "Blood oxygen"), "resp" to L("Solunum", "Breathing"), "bp" to L("Tansiyon", "Blood pressure"),
+    "history" to L("Geçmiş veri", "Historical data"), "background" to L("Arka plan", "Background"),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -432,19 +432,19 @@ private fun HomeScreen(vm: MainViewModel, onManage: () -> Unit, onOpenPanel: () 
     Card {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(9.dp).background(Success, CircleShape))
-            Text("Eşitleme açık", color = Success, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(L("Eşitleme açık", "Sync is on"), color = Success, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
-        Text(vm.totalDays?.let { "$it günlük veri" } ?: "Hesabın", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        Text(vm.totalDays?.let { L("$it günlük veri", "$it days of data") } ?: L("Hesabın", "Your account"), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
         Text(
-            if (vm.lastSyncAt > 0) "Son eşitleme " + DateUtils.getRelativeTimeSpanString(vm.lastSyncAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) else "Henüz eşitlenmedi",
+            if (vm.lastSyncAt > 0) L("Son eşitleme ", "Last synced ") + DateUtils.getRelativeTimeSpanString(vm.lastSyncAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) else L("Henüz eşitlenmedi", "Not synced yet"),
             color = Muted,
         )
         vm.info?.let { Text(it, color = Muted, fontSize = 13.sp) }
-        PrimaryButton(if (vm.syncing) "Eşitleniyor…" else "Şimdi eşitle", busy = vm.syncing) { vm.syncNow() }
+        PrimaryButton(if (vm.syncing) L("Eşitleniyor…", "Syncing…") else L("Şimdi eşitle", "Sync now"), busy = vm.syncing) { vm.syncNow() }
     }
     ErrorText(vm.error)
     Card {
-        Text("İzin verilen veriler", color = Color.White, fontWeight = FontWeight.Bold)
+        Text(L("İzin verilen veriler", "Allowed data"), color = Color.White, fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             vm.granted.forEach { key ->
                 Text(LABELS[key] ?: key, color = Color.White, fontSize = 13.sp,
@@ -452,21 +452,21 @@ private fun HomeScreen(vm: MainViewModel, onManage: () -> Unit, onOpenPanel: () 
             }
         }
         if ("background" !in vm.granted) {
-            Text("Arka planda erişim kapalı: veriler uygulamayı açtığında eşitlenir.", color = Warning, fontSize = 13.sp)
+            Text(L("Arka planda erişim kapalı: veriler uygulamayı açtığında eşitlenir.", "Background access is off: data syncs when you open the app."), color = Warning, fontSize = 13.sp)
         }
-        TextButton(onClick = onManage, contentPadding = PaddingValues(0.dp)) { Text("İzinleri Health Connect'te yönet") }
-        TextButton(onClick = onOpenPanel, contentPadding = PaddingValues(0.dp)) { Text("Kartlarını panelde gör") }
-        TextButton(onClick = { confirm = true }, contentPadding = PaddingValues(0.dp)) { Text("Bağlantıyı kes", color = Color(0xFFFF8A84)) }
+        TextButton(onClick = onManage, contentPadding = PaddingValues(0.dp)) { Text(L("İzinleri Health Connect'te yönet", "Manage permissions in Health Connect")) }
+        TextButton(onClick = onOpenPanel, contentPadding = PaddingValues(0.dp)) { Text(L("Kartlarını panelde gör", "See your cards in the dashboard")) }
+        TextButton(onClick = { confirm = true }, contentPadding = PaddingValues(0.dp)) { Text(L("Bağlantıyı kes", "Disconnect"), color = Color(0xFFFF8A84)) }
     }
     Text(listOfNotNull(vm.userEmail, Uri.parse(vm.server).host).joinToString(" · "), color = Muted, fontSize = 12.sp)
 
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Bağlantı kesilsin mi?") },
-            text = { Text("Bu telefon artık veri göndermez. Daha önce gönderilen veriler hesabında kalır; silmek için paneli kullan.") },
-            confirmButton = { TextButton(onClick = { confirm = false; vm.disconnect() }) { Text("Bağlantıyı kes", color = Color(0xFFFF8A84)) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } },
+            title = { Text(L("Bağlantı kesilsin mi?", "Disconnect?")) },
+            text = { Text(L("Bu telefon artık veri göndermez. Daha önce gönderilen veriler hesabında kalır; silmek için paneli kullan.", "This phone will stop sending data. Data sent earlier stays in your account; use the dashboard to delete it.")) },
+            confirmButton = { TextButton(onClick = { confirm = false; vm.disconnect() }) { Text(L("Bağlantıyı kes", "Disconnect"), color = Color(0xFFFF8A84)) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(L("Vazgeç", "Cancel")) } },
         )
     }
 }

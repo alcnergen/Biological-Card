@@ -88,7 +88,7 @@ struct TodayView: View {
                         if let insights = s.insights, !insights.isEmpty { InsightsCard(insights: insights) }
                         PrimaryButton(title: "Bu veriden kart oluştur") { showNewCard = true }
                         if let p = s.period {
-                            Text("\(s.source ?? "Saat") · son \(p.days) gün · \(s.profile?.sexLabel ?? ""), \(Int(s.profile?.age ?? 0)) yaş\nTahmini değerlerdir, tıbbi teşhis değildir.")
+                            Text("\(s.source ?? String(localized: "Saat")) · son \(p.days) gün · \(s.profile?.sexLabel ?? ""), \(Int(s.profile?.age ?? 0)) yaş\nTahmini değerlerdir, tıbbi teşhis değildir.")
                                 .font(.caption).foregroundStyle(Theme.muted)
                         }
                     } else if cards.loading || cards.summary == nil {
@@ -161,13 +161,13 @@ private struct BioAgeCard: View {
                 }
                 .frame(width: 140, height: 140)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(delta < 0 ? "Bedenin takviminden \(-delta) yaş genç" : delta > 0 ? "Takviminden \(delta) yaş önde" : "Takviminle aynı ritimde")
+                    Text(delta < 0 ? String(localized: "Bedenin takviminden \(-delta) yaş genç") : delta > 0 ? String(localized: "Takviminden \(delta) yaş önde") : String(localized: "Takviminle aynı ritimde"))
                         .font(.headline)
                     Text("Takvim yaşı \(Int(age))").font(.subheadline).foregroundStyle(Theme.muted)
-                    Text(b.method == "phenoage" ? "Kan değerleriyle (PhenoAge)" : "Saat verisiyle tahmin")
+                    Text(b.method == "phenoage" ? String(localized: "Kan değerleriyle (PhenoAge)") : String(localized: "Saat verisiyle tahmin"))
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     if let t = summary.trend?.bio, abs(t) >= 0.5 {
-                        Label(t < 0 ? "Dönem başına göre \(String(format: "%.1f", -t)) yıl gençleşti" : "Dönem başına göre \(String(format: "%.1f", t)) yıl arttı",
+                        Label(t < 0 ? String(localized: "Dönem başına göre \(String(format: "%.1f", -t)) yıl gençleşti") : String(localized: "Dönem başına göre \(String(format: "%.1f", t)) yıl arttı"),
                               systemImage: t < 0 ? "arrow.down.right" : "arrow.up.right")
                             .font(.caption.weight(.semibold)).foregroundStyle(t < 0 ? Theme.success : Theme.accent)
                     }
@@ -183,24 +183,24 @@ private struct MetricGrid: View {
         let m = summary.metrics
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
             if let r = summary.recovery {
-                Tile(title: "Toparlanma", value: "%\(r.score)", note: r.label, ring: Double(r.score) / 100, color: recoveryColor(r.score))
+                Tile(title: "Toparlanma", value: r.score.formatted(.percent), note: r.label, ring: Double(r.score) / 100, color: recoveryColor(r.score))
             }
             if let rhr = m?.rhr {
                 let t = summary.trend?.rhr
-                Tile(title: "Dinlenik nabız", value: "\(Int(rhr)) bpm", note: t.map { $0 < 0 ? "▼ \(String(format: "%.1f", -$0)) bpm" : "▲ \(String(format: "%.1f", $0)) bpm" } ?? "30 gün ortalaması", color: Theme.accent2)
+                Tile(title: "Dinlenik nabız", value: "\(Int(rhr)) bpm", note: t.map { $0 < 0 ? "▼ \(String(format: "%.1f", -$0)) bpm" : "▲ \(String(format: "%.1f", $0)) bpm" } ?? String(localized: "30 gün ortalaması"), color: Theme.accent2)
             }
             if let hrv = m?.hrv {
-                Tile(title: "HRV", value: "\(Int(hrv)) ms", note: summary.heart?.level.map { "Kardiyo: \($0)" } ?? "30 gün ortalaması", color: Color(red: 0.61, green: 0.55, blue: 1))
+                Tile(title: "HRV", value: "\(Int(hrv)) ms", note: summary.heart?.level.map { String(localized: "Kardiyo: \($0)") } ?? String(localized: "30 gün ortalaması"), color: Color(red: 0.61, green: 0.55, blue: 1))
             }
             if let sl = summary.sleep, let h = sl.avgH {
-                Tile(title: "Uyku", value: "\(Int(h)) sa \(Int((h - floor(h)) * 60)) dk", note: "Skor \(sl.score)", ring: Double(sl.score) / 100, color: Color(red: 0.61, green: 0.55, blue: 1))
+                Tile(title: "Uyku", value: String(localized: "\(Int(h)) sa \(Int((h - floor(h)) * 60)) dk"), note: String(localized: "Skor \(sl.score)"), ring: Double(sl.score) / 100, color: Color(red: 0.61, green: 0.55, blue: 1))
             }
         }
     }
 }
 
 private struct Tile: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     let note: String
     var ring: Double?
@@ -231,7 +231,7 @@ private struct FactorsCard: View {
                 HStack {
                     Text(f.label).font(.subheadline)
                     Spacer()
-                    Text(String(format: "%@%.1f yıl", f.years > 0 ? "+" : "", f.years))
+                    Text(String(localized: "\(f.years > 0 ? "+" : "")\(String(format: "%.1f", f.years)) yıl"))
                         .font(.subheadline.weight(.bold)).monospacedDigit()
                         .foregroundStyle(f.years <= 0 ? Theme.success : Color(red: 1, green: 0.76, blue: 0.4))
                 }
@@ -263,12 +263,12 @@ private struct EnergyCard: View {
                     }
                 }
                 .frame(height: 44)
-                Text("%\(Int(energy.level))").font(.system(size: 34, weight: .heavy)).monospacedDigit()
+                Text(Int(energy.level).formatted(.percent)).font(.system(size: 34, weight: .heavy)).monospacedDigit()
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Enerji yüzde \(Int(energy.level)), \(energy.status.label)")
             EnergyLine(points: energy.timeline).frame(height: 70)
-            Text("\(energy.wakeAt)'de %\(Int(energy.start)) ile uyandın" + (energy.forecast.map { " · 22:00'de tahminen %\(Int($0))" } ?? ""))
+            Text(String(localized: "\(energy.wakeAt)'de \(Int(energy.start).formatted(.percent)) ile uyandın") + (energy.forecast.map { String(localized: " · 22:00'de tahminen \(Int($0).formatted(.percent))") } ?? ""))
                 .font(.footnote).foregroundStyle(Theme.muted)
             Text(energy.advice).font(.subheadline)
         }
@@ -303,10 +303,10 @@ private struct FindingsCard: View {
 
     private func style(_ severity: String) -> (String, String, Color) {
         switch severity {
-        case "urgent": return ("Acil", "exclamationmark.triangle.fill", Color(red: 0.82, green: 0.23, blue: 0.23))
-        case "consult": return ("Hekime danış", "exclamationmark.triangle.fill", Color(red: 0.93, green: 0.51, blue: 0.35))
-        case "watch": return ("İzle", "eye.fill", Color(red: 0.98, green: 0.70, blue: 0.10))
-        default: return ("Bilgi", "info.circle.fill", Theme.muted)
+        case "urgent": return (String(localized: "Acil"), "exclamationmark.triangle.fill", Color(red: 0.82, green: 0.23, blue: 0.23))
+        case "consult": return (String(localized: "Hekime danış"), "exclamationmark.triangle.fill", Color(red: 0.93, green: 0.51, blue: 0.35))
+        case "watch": return (String(localized: "İzle"), "eye.fill", Color(red: 0.98, green: 0.70, blue: 0.10))
+        default: return (String(localized: "Bilgi"), "info.circle.fill", Theme.muted)
         }
     }
 
@@ -341,7 +341,7 @@ private struct PanelShortcuts: View {
             }
         }
     }
-    private func shortcut(_ title: String, symbol: String, tab: String) -> some View {
+    private func shortcut(_ title: LocalizedStringKey, symbol: String, tab: String) -> some View {
         Button { Task { await model.openPanel(to: tab) } } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol).foregroundStyle(Theme.accent).font(.title3)
@@ -454,7 +454,7 @@ struct NewCardSheet: View {
     @State private var kind: CardKind = .age
     @State private var theme = "auto"
 
-    private let themes: [(String, String, Color)] = [
+    private let themes: [(String, LocalizedStringKey, Color)] = [
         ("auto", "Otomatik", Theme.accent),
         ("amber", "Kehribar", Color(red: 1, green: 0.54, blue: 0.24)),
         ("coral", "Mercan", Color(red: 1, green: 0.37, blue: 0.34)),
@@ -533,7 +533,7 @@ struct NewCardSheet: View {
             ZStack {
                 Ring(progress: Double(job.progress) / 100, width: 12)
                 VStack(spacing: 2) {
-                    Text("%\(job.progress)").font(.system(size: 40, weight: .heavy)).monospacedDigit()
+                    Text(job.progress.formatted(.percent)).font(.system(size: 40, weight: .heavy)).monospacedDigit()
                     if job.etaMs > 0 { Text("~\(job.etaMs / 1000 + 1) sn").font(.caption).foregroundStyle(Theme.muted) }
                 }
             }

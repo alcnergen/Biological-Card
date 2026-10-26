@@ -35,7 +35,7 @@ struct RootView: View {
 // MARK: - Bileşenler
 
 struct PrimaryButton: View {
-    let title: String
+    let title: LocalizedStringKey
     var busy = false
     let action: () -> Void
 
@@ -168,7 +168,7 @@ struct WelcomeView: View {
     @EnvironmentObject var model: AppModel
     @State private var showConnect = false
 
-    private let items: [(String, String)] = [
+    private let items: [(String, LocalizedStringKey)] = [
         ("heart.fill", "Dinlenik nabız ve nabız"),
         ("waveform.path.ecg", "HRV ve ritim bildirimleri"),
         ("drop.fill", "Tansiyon ve kan oksijeni"),
@@ -193,7 +193,7 @@ struct WelcomeView: View {
                 }
                 Card {
                     Text("Paylaşılacak veriler").font(.headline)
-                    ForEach(items, id: \.1) { item in
+                    ForEach(items, id: \.0) { item in
                         Label(item.1, systemImage: item.0).font(.subheadline)
                     }
                     Text("Bir sonraki ekranda Apple hangi verilerin paylaşılacağını tek tek sorar; istemediğini kapatabilirsin.")
@@ -248,7 +248,7 @@ struct HomeView: View {
                         Spacer()
                         if model.isSyncing { ProgressView() }
                     }
-                    Text(model.totalDays.map { "\($0) günlük veri" } ?? "Hesabın").font(.system(size: 34, weight: .heavy))
+                    Text(model.totalDays.map { String(localized: "\($0) günlük veri") } ?? String(localized: "Hesabın")).font(.system(size: 34, weight: .heavy))
                     if let last = model.lastSyncAt {
                         Text("Son eşitleme \(last.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.muted)
                     } else {

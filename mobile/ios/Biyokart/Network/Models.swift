@@ -91,18 +91,18 @@ enum CardKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .age: return "Biyolojik yaş"
-        case .heart: return "Kalp sağlığı"
-        case .sleep: return "Uyku"
-        case .recovery: return "Toparlanma"
+        case .age: return String(localized: "Biyolojik yaş")
+        case .heart: return String(localized: "Kalp sağlığı")
+        case .sleep: return String(localized: "Uyku")
+        case .recovery: return String(localized: "Toparlanma")
         }
     }
     var subtitle: String {
         switch self {
-        case .age: return "VO₂ maks, nabız, HRV ve uykudan tek sayı"
-        case .heart: return "Dinlenik nabız ve HRV trendi"
-        case .sleep: return "Evreler, süre ve uyku skoru"
-        case .recovery: return "Bugün yüklenmeli mi, dinlenmeli mi?"
+        case .age: return String(localized: "VO₂ maks, nabız, HRV ve uykudan tek sayı")
+        case .heart: return String(localized: "Dinlenik nabız ve HRV trendi")
+        case .sleep: return String(localized: "Evreler, süre ve uyku skoru")
+        case .recovery: return String(localized: "Bugün yüklenmeli mi, dinlenmeli mi?")
         }
     }
     var symbol: String {

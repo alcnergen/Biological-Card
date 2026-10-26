@@ -33,7 +33,7 @@ final class AppModel: ObservableObject {
         var text = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.lowercased().hasPrefix("http") { text = "https://" + text }
         guard let url = URL(string: text), url.host != nil else {
-            error = "Sunucu adresi geçersiz. Panel › Cihazlar'daki adresi gir."
+            error = String(localized: "Sunucu adresi geçersiz. Panel › Cihazlar'daki adresi gir.")
             return false
         }
         Session.serverURL = url
@@ -137,7 +137,7 @@ final class AppModel: ObservableObject {
             phase = .ready
             await syncNow()
         } catch {
-            self.error = "Sağlık izni alınamadı: \(error.localizedDescription)"
+            self.error = String(localized: "Sağlık izni alınamadı: \(error.localizedDescription)")
         }
     }
 
@@ -148,12 +148,12 @@ final class AppModel: ObservableObject {
         defer { isSyncing = false }
         do {
             if let r = try await SyncEngine.shared.sync(force: true) {
-                lastResult = r.days > 0 ? "\(r.days) günlük veri gönderildi." : "Gönderilecek yeni veri yok. Sağlık izinlerini kontrol et."
+                lastResult = r.days > 0 ? String(localized: "\(r.days) günlük veri gönderildi.") : String(localized: "Gönderilecek yeni veri yok. Sağlık izinlerini kontrol et.")
             }
             lastSyncAt = Session.lastSyncAt
             await refreshStatus()
         } catch let e as APIError where e.isUnauthorized {
-            signOutLocally(message: "Bu cihazın bağlantısı panelden kaldırılmış. Yeniden bağlan.")
+            signOutLocally(message: String(localized: "Bu cihazın bağlantısı panelden kaldırılmış. Yeniden bağlan."))
         } catch {
             self.error = error.localizedDescription
         }
@@ -168,7 +168,7 @@ final class AppModel: ObservableObject {
             totalDays = s.health.totalDays
             panelURL = URL(string: s.panel)
         } catch let e as APIError where e.isUnauthorized {
-            signOutLocally(message: "Bu cihazın bağlantısı panelden kaldırılmış. Yeniden bağlan.")
+            signOutLocally(message: String(localized: "Bu cihazın bağlantısı panelden kaldırılmış. Yeniden bağlan."))
         } catch {
             // Çevrimdışıyken sessiz kal
         }

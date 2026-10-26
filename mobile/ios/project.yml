@@ -4,7 +4,8 @@ options:
   bundleIdPrefix: app.biyokart
   deploymentTarget:
     iOS: "17.0"
-  developmentLanguage: tr
+  # Kaynak metinler Türkçe; desteklenmeyen dillerde uygulama İngilizce açılsın diye geliştirme dili en
+  developmentLanguage: en
 settings:
   base:
     SWIFT_VERSION: "5.10"
@@ -30,7 +31,7 @@ targets:
         CFBundleDisplayName: Biyokart
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleDevelopmentRegion: tr
+        CFBundleDevelopmentRegion: en
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: LaunchBackground
@@ -39,7 +40,8 @@ targets:
         # iPad'de dört yön de desteklenmeli (Split View / Stage Manager için Apple şartı)
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIUserInterfaceStyle: Dark
-        NSHealthShareUsageDescription: "Biyokart; dinlenik nabız, HRV, VO₂ maks, nabız, ritim bildirimleri, tansiyon, kan oksijeni, solunum hızı, adım, aktif enerji ve uyku verilerini okuyarak biyolojik yaşını hesaplar ve kalp, tansiyon ve uyku için kılavuzlara dayalı geri bildirim verir. Veriler yalnızca senin Biyokart hesabına gönderilir."
+        # Dile göre metin: en.lproj / tr.lproj içindeki InfoPlist.strings
+        NSHealthShareUsageDescription: "Biyokart reads resting heart rate, HRV, VO₂ max, heart rate, rhythm notifications, blood pressure, blood oxygen, respiratory rate, steps, active energy and sleep to calculate your biological age and give guideline-based feedback on your heart, blood pressure and sleep. Data is sent only to your Biyokart account."
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [app.biyokart.sync]
         # Paneldeki QR kodun açtığı biyokart://bagla bağlantısı
