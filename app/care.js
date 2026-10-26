@@ -17,6 +17,8 @@
   const signed = (v, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(Math.abs(v), d)}`;
   const tl = (v) => (v == null ? "Ücret görüşmede" : `${nf(v)} ₺`);
 
+  // "Bu nedir?" düğmesi: Ask Biyokart'ta kavramın kaynaklı açıklamasını açar (ask.js)
+  const info = (topic, label) => `<button class="info-btn" type="button" data-ask-topic="${topic}" aria-label="${esc(label)} nedir?">?</button>`;
   const care = { summary: null, labs: null, nutrition: null, experts: null, appointments: null, conv: null, loaded: {} };
 
   // =========================================================================================
@@ -87,7 +89,7 @@
       : "";
     return `<article class="bio-hero">
       <div class="bio-hero__main">
-        <span class="tag">${esc(b.methodLabel)}</span>
+        <span class="tag">${esc(b.methodLabel)}</span> ${info("biologicalAge", "Biyolojik yaş")}
         <div class="bio-hero__value">${nf(b.value, 1)}<small>yaş</small></div>
         <p class="bio-hero__delta"><span class="${younger ? "up" : b.delta > 0 ? "down" : ""}">${b.delta === 0 ? "Takvim yaşınla aynı" : `${younger ? "▼" : "▲"} ${nf(Math.abs(b.delta), 1)} yıl ${younger ? "genç" : "yaşlı"}`}</span> · takvim yaşın ${nf(age)}${s.profile.ageKnown ? "" : " (varsayılan)"}</p>
         <p class="bio-hero__note">${b.method === "phenoage"
@@ -98,6 +100,7 @@
     </article>`;
   }
 
+  const FACTOR_TOPIC = { vo2: "vo2", rhr: "rhr", sleep: "sleepDuration" };
   function factorsHtml(s) {
     const f = s.bioAge.factors;
     if (!f.length) return "";
@@ -106,7 +109,7 @@
       const w = (Math.abs(x.years) / max) * 50;
       const dir = x.years < 0 ? "neg" : "pos";
       return `<li class="factor">
-        <div class="factor__head"><strong>${esc(x.label)}</strong><span class="factor__val">${x.years === 0 ? "etkisiz" : `${signed(x.years)} yıl`}</span></div>
+        <div class="factor__head"><strong>${esc(x.label)}${FACTOR_TOPIC[x.key] ? ` ${info(FACTOR_TOPIC[x.key], x.label)}` : ""}</strong><span class="factor__val">${x.years === 0 ? "etkisiz" : `${signed(x.years)} yıl`}</span></div>
         <div class="factor__track" role="img" aria-label="${esc(x.label)}: ${x.years === 0 ? "etkisiz" : `${signed(x.years)} yıl`}">
           <span class="factor__zero"></span>
           ${x.years === 0 ? "" : `<span class="factor__bar factor__bar--${dir}" style="${dir === "neg" ? `right:50%` : `left:50%`};width:${w}%"></span>`}
@@ -148,12 +151,12 @@
   // ---------- Grafikler ----------
   // Tek seri: mavi; tansiyon (iki seri): mavi + turuncu, açıklama ve uç etiketleriyle.
   const CHARTS = [
-    { id: "rhr", title: "Dinlenik nabız", unit: "bpm", d: 0, band: [50, 70], bandLabel: "50–70 olağan", lowerBetter: true },
-    { id: "hrv", title: "Kalp hızı değişkenliği (HRV)", unit: "ms", d: 0 },
-    { id: "vo2", title: "VO₂ maks", unit: "ml/kg/dk", d: 1, refKey: "vo2Median" },
+    { id: "rhr", topic: "rhr", title: "Dinlenik nabız", unit: "bpm", d: 0, band: [50, 70], bandLabel: "50–70 olağan", lowerBetter: true },
+    { id: "hrv", topic: "hrv", title: "Kalp hızı değişkenliği (HRV)", unit: "ms", d: 0 },
+    { id: "vo2", topic: "vo2", title: "VO₂ maks", unit: "ml/kg/dk", d: 1, refKey: "vo2Median" },
     { id: "steps", title: "Günlük adım", unit: "adım", d: 0, band: [7000, 12000], bandLabel: "7–12 bin fayda bölgesi" },
-    { id: "sleep", title: "Uyku süresi", unit: "saat", d: 1, band: [7, 9], bandLabel: "7–9 saat" },
-    { id: "spo2", title: "Gece oksijen (SpO₂)", unit: "%", d: 1, band: [95, 100], bandLabel: "≥%95 olağan" },
+    { id: "sleep", topic: "sleepDuration", title: "Uyku süresi", unit: "saat", d: 1, band: [7, 9], bandLabel: "7–9 saat" },
+    { id: "spo2", topic: "spo2", title: "Gece oksijen (SpO₂)", unit: "%", d: 1, band: [95, 100], bandLabel: "≥%95 olağan" },
     { id: "bp", title: "Tansiyon", unit: "mmHg", d: 0, multi: [["sbp", "Büyük (sistolik)", "s1"], ["dbp", "Küçük (diastolik)", "s2"]], refLines: [[130, "130"], [80, "80"]] },
   ];
 
@@ -168,7 +171,7 @@
       const ref = c.refKey && s.heart?.[c.refKey] != null ? { value: s.heart[c.refKey], label: `yaş ortancası ${nf(s.heart[c.refKey], 1)}` } : null;
       return `<figure class="chart" data-chart="${c.id}">
         <figcaption class="chart__head">
-          <span class="chart__title">${esc(c.title)}</span>
+          <span class="chart__title">${esc(c.title)}${c.topic ? ` ${info(c.topic, c.title)}` : ""}</span>
           <span class="chart__value">${headline}<small>${esc(c.unit)} · son hafta</small></span>
         </figcaption>
         ${c.multi ? `<div class="chart__legend">${series.map((x) => `<span><i class="sw sw--${x.cls}"></i>${esc(x.label)}</span>`).join("")}</div>` : ""}
@@ -332,7 +335,7 @@
     el.innerHTML = `
       <div class="energy__main">
         <div class="energy__head">
-          <h2 id="energy-title">Enerji bankası</h2>
+          <h2 id="energy-title">Enerji bankası ${info("energyBank", "Enerji bankası")}</h2>
           <span class="muted-note">${e.isToday ? `Bugün ${esc(e.until)} itibarıyla` : `${esc(new Date(`${e.date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "long" }))} · gün sonu`}</span>
         </div>
         <div class="energy__gauge">
@@ -742,6 +745,7 @@
     </div>`;
 
   // Basit ve güvenli markdown: önce kaçış, sonra kalın/liste/başlık
+  B.md = (text) => md(text);
   function md(text) {
     const lines = esc(text).split(/\n/);
     let html = "";

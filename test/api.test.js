@@ -293,6 +293,8 @@ test("Tek dokunuş: uygulama hesabı kendisi oluşturur, panele şifresiz geçer
   assert.equal((await fetch(base + toHealth.pathname + toHealth.search, { redirect: "manual" })).headers.get("location"), "/panel#saglik");
   const toLab = new URL((await post("/api/device/web-login", { to: "tahlil" }, reg.data.token)).data.url);
   assert.equal((await fetch(base + toLab.pathname + toLab.search, { redirect: "manual" })).headers.get("location"), "/panel#tahlil");
+  const toAsk = new URL((await post("/api/device/web-login", { to: "sor" }, reg.data.token)).data.url);
+  assert.equal((await fetch(base + toAsk.pathname + toAsk.search, { redirect: "manual" })).headers.get("location"), "/panel#sor");
   const toBad = new URL((await post("/api/device/web-login", { to: "//kotu.site" }, reg.data.token)).data.url);
   assert.equal((await fetch(base + toBad.pathname + toBad.search, { redirect: "manual" })).headers.get("location"), "/panel");
 

@@ -20,6 +20,8 @@ const { Appointments } = require("./lib/appointments");
 const { NutritionCoach } = require("./lib/nutrition");
 const { LabReader } = require("./lib/labreader");
 const { energyBank } = require("./lib/energy");
+const { AskBiyokart } = require("./lib/ask");
+const { publicGlossary } = require("./lib/glossary");
 
 const ROOT = path.resolve(__dirname, "..");
 const SAMPLE_FILE = path.join(ROOT, "samples", "ornek-apple-health.xml");
@@ -290,6 +292,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
   const appointments = new Appointments(store);
   const coach = new NutritionCoach({ dataDir, client: anthropic });
   const labReader = new LabReader({ client: anthropic });
+  const ask = new AskBiyokart({ dataDir, client: anthropic });
   const jobs = new Jobs({ pace });
   const loginAttempts = new Map();
 
@@ -478,7 +481,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       const t = crypto.randomBytes(24).toString("base64url");
       // İsteğe bağlı hedef sekme (uygulamadaki "Kan tahlili ekle", "Beslenme koçu" gibi kısayollar)
       const body = await readJson(req).catch(() => ({}));
-      const to = ["saglik", "tahlil", "beslenme", "kartlar", "cihazlar"].includes(body.to) ? body.to : null;
+      const to = ["saglik", "tahlil", "sor", "beslenme", "kartlar", "cihazlar"].includes(body.to) ? body.to : null;
       magicLinks.set(t, { userId: user.id, to, expires: Date.now() + 5 * 60 * 1000 });
       return send(res, 201, { url: `${originOf(req)}/giris/tek?t=${t}` });
     }
@@ -502,7 +505,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     }
 
     // Uygulama içindeki "Bugün" ve "Kartlar" ekranları: panelin uçları cihaz anahtarıyla kullanılır
-    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs|labs|experts|appointments|nutrition|billing)(\/.*)?)$/);
+    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs|labs|experts|appointments|nutrition|billing|ask|glossary)(\/.*)?)$/);
     if (shared) {
       const inner = new URL(url);
       inner.pathname = `/api/${shared[1]}`;
@@ -687,6 +690,38 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
         const client = store.getUser(parts[2]);
         if (!client) return fail(res, 404, "Danışan bulunamadı.");
         return send(res, 200, { client: { id: client.id, name: client.name, email: client.email || null }, summary: buildSummary(client), labs: labsView(client) });
+      }
+    }
+
+    // --- Kavram sözlüğü (herkese açık) ---
+    if (m === "GET" && parts[0] === "glossary") return send(res, 200, { glossary: publicGlossary() });
+
+    // --- Ask Biyokart (Pro) ---
+    if (parts[0] === "ask") {
+      if (m === "GET" && !parts[1]) {
+        return send(res, 200, { enabled: ask.enabled, pro: isPro(user), conversations: isPro(user) ? ask.list(user.id) : [] });
+      }
+      if (!isPro(user)) return fail(res, 402, "Ask Biyokart, Biyokart Pro üyeliğine dahildir.");
+      if (m === "GET" && parts[1]) return send(res, 200, { conversation: ask.get(user.id, parts[1]) });
+      if (m === "DELETE" && parts[1]) return send(res, 200, { ok: ask.remove(user.id, parts[1]) });
+      if (m === "POST" && parts[1] === "chat") {
+        const body = await readJson(req, 32 * 1024);
+        const tools = coachTools(user);
+        const ctx = {
+          days: () => health.combined(user.id).days,
+          summary: tools.summary,
+          labs: tools.labs,
+          findings: tools.findings,
+          energy: () => energyBank(health.combined(user.id).days),
+        };
+        try {
+          return send(res, 200, await ask.chat(user.id, { conversationId: body.conversationId || null, text: body.text }, ctx));
+        } catch (err) {
+          if (err instanceof UserError) throw err;
+          console.error("Ask Biyokart hatası:", err);
+          const status = err && err.status;
+          return fail(res, status === 429 ? 429 : 502, status === 429 ? "Şu an çok yoğun, biraz sonra tekrar dene." : "Şu an yanıt verilemiyor, biraz sonra tekrar dene.");
+        }
       }
     }
 

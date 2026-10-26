@@ -56,6 +56,14 @@ Her katsayı hakemli bir yayından gelir. Kaynaklar `server/lib/science.js` içi
 
 Biyokart tanı koymaz; bu her ekranda belirtilir.
 
+## Ask Biyokart
+
+Pro üyeler için kendi verilerini açıklayan asistan (`server/lib/ask.js`). Her ekranda sağ altta açılır; ölçümlerin yanındaki **?** düğmeleri ilgili kavramı açar.
+
+- **Kavramlar:** HRV, VO₂ maks, kardiyo fitness, dinlenik nabız, SpO₂, solunum, uyku evreleri/süresi/verimliliği/düzeni, biyolojik yaş, enerji bankası. Tanımlar `glossary.js`'teki kaynaklı metinlerden gelir, ajan bunları uydurmaz. Genel açıklamalar herkese açıktır; Pro üyeler "Benim değerimi yorumla" ile kendi değerlerinin yorumunu alır.
+- **Uyku değerlendirmesi:** süre, uyku verimliliği, derin/REM payı, yatış ve uyanış saatlerinin oynaması ve hafta sonu kayması sunucuda hesaplanır. Hedefler kılavuzlara dayanır: AASM/SRS 2015, Ohayon 2004, Windred 2024. Ajan bu ölçüleri yorumlar ve 2-3 somut adım önerir.
+- **Araçlar:** `explain_metric`, `get_health_summary`, `get_metric_history`, `evaluate_sleep`, `get_energy_bank`, `get_lab_results`, `get_clinical_findings`. Hepsi salt okunurdur; ajan hiçbir şey kaydetmez.
+
 ## Enerji bankası
 
 Gün boyunca 0-100 arası bir enerji düzeyi (`server/lib/energy.js`). Panelin Genel bakış ekranında, telefon uygulamalarının Bugün ekranında ve saat görünümünde gösterilir.
@@ -129,6 +137,9 @@ server/lib/labs.js      Kan testi kataloğu, birim dönüşümleri, referans ara
 server/lib/appointments.js  Diyetisyen profili, boş saatler, randevular, .ics
 server/lib/nutrition.js Beslenme koçu (Claude API, araçlarla kullanıcı verisine erişim)
 server/lib/labreader.js Tahlil raporu okuyucu (PDF/fotoğraf → yapılandırılmış değerler, birim eşleme)
+server/lib/agent.js     Ortak sohbet ajanı (araç döngüsü, geçmiş, günlük sınır)
+server/lib/ask.js       Ask Biyokart: verileri açıklayan asistan, uyku değerlendirmesi
+server/lib/glossary.js  Kaynaklı kavram sözlüğü (HRV, VO₂ maks, kardiyo fitness, uyku…)
 server/lib/render.js    600×750 SVG kart çizimi
 server/lib/jobs.js      Aşamalı üretim işleri
 server/lib/store.js     Dosya tabanlı depo (data/)
@@ -165,6 +176,8 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `GET /api/billing` · `POST /api/billing/checkout`: yalnızca `BILLING_TEST_MODE=1` iken 30 günlük Pro açar
 - `GET /api/experts` · `GET /api/experts/:id/slots` · `GET`/`POST /api/appointments` `{expertId, start, note, shareData}` · `POST /api/appointments/:id/cancel` · `GET /api/appointments/:id/ics`
 - Diyetisyen: `GET`/`PUT /api/expert/me` · `GET /api/expert/appointments` · `PUT /api/expert/appointments/:id/notes` · `GET /api/expert/clients/:userId` (yalnızca danışan veri paylaşımına onay verdiyse ve randevu iptal edilmediyse)
+- `GET /api/glossary`: kavram sözlüğü (herkese açık)
+- Ask Biyokart (Pro): `GET /api/ask` · `POST /api/ask/chat` `{conversationId, text}` → `{reply}` · `GET`/`DELETE /api/ask/:id`
 - Beslenme koçu (Pro): `GET /api/nutrition` · `POST /api/nutrition/chat` `{conversationId, text}` → `{reply, proposals}` · `GET`/`DELETE /api/nutrition/:id`. Koç randevuyu yalnızca önerir; randevu kullanıcı onaylayınca `POST /api/appointments` ile oluşur
 - `POST /api/jobs?type=&theme=&age=&sex=&filename=&store=1`: gövde ham dosya (`application/octet-stream`, zip dahil) ya da `{account: true}` / `{sample: true}` / `{manual: {...}, store: true}`
 - `GET /api/jobs/:id` · `POST /api/jobs/:id/regenerate` · `POST /api/jobs/:id/save`
@@ -182,6 +195,7 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 | `ANTHROPIC_API_KEY` | — | Beslenme koçu için. Yoksa koç kapalıdır, diğer her şey çalışır |
 | `NUTRITION_DAILY_LIMIT` | `60` | Kullanıcı başına günlük koç mesajı |
 | `LAB_READER_DAILY_LIMIT` | `10` | Kullanıcı başına günlük okutulabilecek tahlil raporu |
+| `ASK_DAILY_LIMIT` | `60` | Kullanıcı başına günlük Ask Biyokart mesajı |
 | `BILLING_TEST_MODE` | — | `1` ise Pro ödeme alınmadan açılır (yalnızca deneme) |
 | `COOKIE_SECURE` | — | `1` ise çerez yalnızca HTTPS'te gönderilir (proxy `X-Forwarded-Proto: https` gönderiyorsa kendiliğinden açılır) |
 

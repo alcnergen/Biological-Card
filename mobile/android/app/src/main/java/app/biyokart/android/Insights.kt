@@ -375,6 +375,14 @@ private fun Findings(arr: org.json.JSONArray) {
 private fun PanelShortcuts(main: MainViewModel) {
     val ctx = LocalContext.current
     fun open(tab: String) = main.openPanel(tab) { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    Column(
+        Modifier.fillMaxWidth().background(SurfaceColor, RoundedCornerShape(20.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable { open("sor") }.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Filled.AutoAwesome, null, tint = AccentColor)
+        Text("Ask Biyokart · verilerini sor", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(Triple("Kan tahlili ekle", Icons.Filled.Science, "tahlil"), Triple("Beslenme ve diyetisyen", Icons.Filled.Restaurant, "beslenme")).forEach { (title, icon, tab) ->
             Column(

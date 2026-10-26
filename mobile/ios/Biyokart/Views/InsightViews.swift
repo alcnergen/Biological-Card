@@ -333,9 +333,12 @@ private struct FindingsCard: View {
 private struct PanelShortcuts: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        HStack(spacing: 12) {
-            shortcut("Kan tahlili ekle", symbol: "testtube.2", tab: "tahlil")
-            shortcut("Beslenme ve diyetisyen", symbol: "fork.knife", tab: "beslenme")
+        VStack(spacing: 12) {
+            shortcut("Ask Biyokart · verilerini sor", symbol: "sparkles", tab: "sor")
+            HStack(spacing: 12) {
+                shortcut("Kan tahlili ekle", symbol: "testtube.2", tab: "tahlil")
+                shortcut("Beslenme ve diyetisyen", symbol: "fork.knife", tab: "beslenme")
+            }
         }
     }
     private func shortcut(_ title: String, symbol: String, tab: String) -> some View {

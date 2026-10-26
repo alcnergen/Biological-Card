@@ -52,6 +52,7 @@
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 11v5.5M12 7.6v.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
       <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Zm6.5 11c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
@@ -105,12 +106,12 @@
 
       <div class="stats" id="stats" aria-live="polite">
         <article class="stat" data-stat="bioAge">
-          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-age"/></svg></span>Biyolojik yaş</div>
+          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-age"/></svg></span>Biyolojik yaş <button class="info-btn" type="button" data-ask-topic="biologicalAge" aria-label="Biyolojik yaş nedir?">?</button></div>
           <div class="stat__value">—</div>
           <div class="stat__meta">Henüz hesaplanmadı</div>
         </article>
         <article class="stat" data-stat="rhr">
-          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-heart"/></svg></span>Dinlenik nabız</div>
+          <div class="stat__label"><span class="stat__icon"><svg><use href="#i-heart"/></svg></span>Dinlenik nabız <button class="info-btn" type="button" data-ask-topic="rhr" aria-label="Dinlenik nabız nedir?">?</button></div>
           <div class="stat__value">—</div>
           <div class="stat__meta">Henüz veri yok</div>
         </article>
@@ -246,6 +247,23 @@
     <button type="button" data-view="nutrition" aria-selected="false"><svg><use href="#i-leaf"/></svg><span class="lbl" data-role-label>Beslenme</span></button>
     <button type="button" data-view="cards" aria-selected="false"><svg><use href="#i-cards"/></svg><span class="lbl">Kartlar</span></button>
   </nav>
+
+  <!-- ASK BIYOKART -->
+  <button class="ask-fab" type="button" id="ask-fab" data-ask-open aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-spark"/></svg><span>Ask Biyokart</span></button>
+  <dialog id="ask" class="side-sheet" aria-labelledby="ask-title">
+    <div class="sheet ask">
+      <div class="sheet__head">
+        <h2 id="ask-title"><svg aria-hidden="true"><use href="#i-spark"/></svg>Ask Biyokart <span class="tag">Pro</span></h2>
+        <button class="icon-btn" type="button" id="ask-new" aria-label="Yeni soru" hidden><svg><use href="#i-plus"/></svg></button>
+        <button class="icon-btn" type="button" data-close aria-label="Kapat"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="ask__body" id="ask-body" aria-live="polite"></div>
+      <form class="coach__form ask__form" id="ask-form" hidden>
+        <textarea id="ask-input" rows="1" maxlength="4000" placeholder="Verilerin hakkında bir şey sor" aria-label="Ask Biyokart'a soru"></textarea>
+        <button class="btn btn--primary" type="submit" id="ask-send" aria-label="Gönder"><svg><use href="#i-send"/></svg></button>
+      </form>
+    </div>
+  </dialog>
 
   <!-- KAN TAHLİLİ -->
   <dialog id="labs-dialog" class="fullscreen-sm" aria-labelledby="labs-title">
@@ -529,5 +547,6 @@
   <script src="/app/vendor/qrcode.js" defer></script>
   <script src="/app/panel.js" defer></script>
   <script src="/app/care.js" defer></script>
+  <script src="/app/ask.js" defer></script>
 </body>
 </html>
