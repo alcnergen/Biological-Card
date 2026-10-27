@@ -20,6 +20,8 @@ const { Appointments } = require("./lib/appointments");
 const { NutritionCoach } = require("./lib/nutrition");
 const { LabReader } = require("./lib/labreader");
 const { energyBank } = require("./lib/energy");
+const { rhythmReport, newSymptom, cleanSettings, settingsOf } = require("./lib/rhythm");
+const { rhythmReportHtml } = require("./lib/rhythm-report");
 const { AskBiyokart } = require("./lib/ask");
 const { publicGlossary } = require("./lib/glossary");
 const { t, normalizeLang, fromAcceptLanguage, validTimeZone, DEFAULT_LANG } = require("./lib/i18n");
@@ -321,6 +323,16 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
   // Hesaptaki birleşik veriden canlı özet (uygulamanın "Bugün" ekranı, panel ve beslenme koçu)
   // Kullanıcının dilinde ve saat diliminde enerji bankası
   const energyFor = (user, lang, days = health.combined(user.id).days) => energyBank(days, { tz: user.tz || "Europe/Istanbul", lang });
+  // Ritim takibi: belirti günlüğü ve ayarlarla birlikte, kullanıcının saat diliminde
+  const rhythmFor = (user, lang, ds = health.combined(user.id)) => rhythmReport(ds, health.rhythm(user.id), { tz: user.tz || "Europe/Istanbul", lang });
+  // Özet ekranlarında ritim kartı: kullanıcı modülü kullanıyorsa ya da dikkat gerektiren bir şey varsa
+  const rhythmBrief = (user, lang, ds) => {
+    const stored = health.rhythm(user.id);
+    const r = rhythmFor(user, lang, ds);
+    const used = stored.symptoms.length > 0 || Object.keys(stored.settings || {}).length > 0;
+    if (!used && !["consult", "urgent"].includes(r.level) && !(r.summary.rhr30 != null && r.summary.rhr30 < 50)) return null;
+    return { level: r.level, status: r.status, threshold: r.threshold, top: r.alerts[0] ? { title: r.alerts[0].title, level: r.alerts[0].level } : null, rhr30: r.summary.rhr30, awakeMin14: r.summary.awakeMin14, symptoms90: r.summary.symptoms90, symptomTypes: r.catalog.symptoms };
+  };
 
   function buildSummary(user, lang = user.locale || DEFAULT_LANG) {
     const ds = health.combined(user.id);
@@ -347,6 +359,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       sleep: a.sleep ? { score: a.sleep.score, avgH: a.sleep.avgH, lastNightMin: a.sleep.lastNight.total } : null,
       findings: a.findings,
       energy,
+      rhythm: rhythmBrief(user, lang, ds),
       series: a.series,
       insights: a.insights,
       sources: localizedSources(lang),
@@ -504,7 +517,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       const t = crypto.randomBytes(24).toString("base64url");
       // İsteğe bağlı hedef sekme (uygulamadaki "Kan tahlili ekle", "Beslenme koçu" gibi kısayollar)
       const body = await readJson(req).catch(() => ({}));
-      const to = ["saglik", "tahlil", "sor", "beslenme", "kartlar", "cihazlar"].includes(body.to) ? body.to : null;
+      const to = ["saglik", "tahlil", "sor", "beslenme", "kartlar", "cihazlar", "ritim"].includes(body.to) ? body.to : null;
       magicLinks.set(t, { userId: user.id, to, expires: Date.now() + 5 * 60 * 1000 });
       return send(res, 201, { url: `${originOf(req)}/giris/tek?t=${t}` });
     }
@@ -528,7 +541,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     }
 
     // Uygulama içindeki "Bugün" ve "Kartlar" ekranları: panelin uçları cihaz anahtarıyla kullanılır
-    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs|labs|experts|appointments|nutrition|billing|ask|glossary)(\/.*)?)$/);
+    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs|labs|experts|appointments|nutrition|billing|ask|glossary|rhythm)(\/.*)?)$/);
     if (shared) {
       const inner = new URL(url);
       inner.pathname = `/api/${shared[1]}`;
@@ -675,6 +688,38 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       }
     }
 
+    // --- Ritim takibi (bradikardi): herkese açık, Pro gerekmez ---
+    if (parts[0] === "rhythm") {
+      if (m === "GET" && !parts[1]) return send(res, 200, rhythmFor(user, res.lang));
+      if (m === "GET" && parts[1] === "report") {
+        const html = rhythmReportHtml(rhythmFor(user, res.lang), { name: user.name, lang: res.lang, tz: user.tz || "Europe/Istanbul", labs: labsView(user) });
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" });
+        return res.end(html);
+      }
+      const stored = health.rhythm(user.id);
+      if (m === "PUT" && parts[1] === "settings") {
+        const body = await readJson(req);
+        stored.settings = cleanSettings(body, settingsOf(stored));
+        health.saveRhythm(user.id, stored);
+        return send(res, 200, rhythmFor(user, res.lang));
+      }
+      if (m === "POST" && parts[1] === "symptoms") {
+        const body = await readJson(req);
+        const symptom = newSymptom(body);
+        stored.symptoms = [...stored.symptoms, symptom];
+        health.saveRhythm(user.id, stored);
+        const r = rhythmFor(user, res.lang);
+        return send(res, 201, { symptom: r.symptoms.find((s) => s.id === symptom.id), report: r });
+      }
+      if (m === "DELETE" && parts[1] === "symptoms" && parts[2]) {
+        const before = stored.symptoms.length;
+        stored.symptoms = stored.symptoms.filter((s) => s.id !== parts[2]);
+        if (stored.symptoms.length === before) return fail(res, 404, "Belirti bulunamadı.");
+        health.saveRhythm(user.id, stored);
+        return send(res, 200, rhythmFor(user, res.lang));
+      }
+    }
+
     // --- Üyelik (Pro) ---
     if (parts[0] === "billing") {
       if (m === "GET") return send(res, 200, { pro: isPro(user), proUntil: user.proUntil || null, priceTRY: PRO_PRICE_TRY, testMode: process.env.BILLING_TEST_MODE === "1" });
@@ -751,6 +796,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
           labs: tools.labs,
           findings: tools.findings,
           energy: () => energyFor(user, res.lang),
+          rhythm: () => rhythmFor(user, res.lang),
         };
         try {
           return send(res, 200, await ask.chat(user.id, { conversationId: body.conversationId || null, text: body.text, lang: res.lang }, ctx));

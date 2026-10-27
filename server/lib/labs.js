@@ -36,6 +36,8 @@ const LAB_CATALOG = [
   { key: "alt", label: "ALT", group: "Karaciğer", unit: "U/L", units: { "U/L": 1 }, range: [0, 40] },
   { key: "ast", label: "AST", group: "Karaciğer", unit: "U/L", units: { "U/L": 1 }, range: [0, 40] },
   { key: "uricAcid", label: "Ürik asit", group: "Böbrek", unit: "mg/dL", units: { "mg/dL": 1, "µmol/L": 1 / 59.48 }, range: [2.4, 7.0] },
+  // Elektrolit (yüksek potasyum nabzı yavaşlatabilir)
+  { key: "potassium", label: "Potasyum", group: "Böbrek", unit: "mmol/L", units: { "mmol/L": 1, "mEq/L": 1 }, range: [3.5, 5.1] },
 ];
 
 // İngilizce adlar ve grup adları
@@ -43,7 +45,7 @@ const EN_LABELS = {
   albumin: "Albumin", creatinine: "Creatinine", glucose: "Fasting glucose", crp: "CRP (preferably hs-CRP)", lymphocytePct: "Lymphocytes %",
   mcv: "MCV", rdw: "RDW (RDW-CV)", alp: "Alkaline phosphatase (ALP)", wbc: "White blood cells (WBC)", hba1c: "HbA1c", insulin: "Fasting insulin",
   totalChol: "Total cholesterol", ldl: "LDL cholesterol", hdl: "HDL cholesterol", triglycerides: "Triglycerides", hemoglobin: "Hemoglobin",
-  ferritin: "Ferritin", vitaminD: "25-OH vitamin D", b12: "Vitamin B12", tsh: "TSH", alt: "ALT", ast: "AST", uricAcid: "Uric acid",
+  ferritin: "Ferritin", vitaminD: "25-OH vitamin D", b12: "Vitamin B12", tsh: "TSH", alt: "ALT", ast: "AST", uricAcid: "Uric acid", potassium: "Potassium",
 };
 const EN_GROUPS = {
   "PhenoAge paneli": "PhenoAge panel", "Şeker metabolizması": "Glucose metabolism", Lipidler: "Lipids", "Kan sayımı ve demir": "Blood count and iron",
@@ -63,7 +65,7 @@ const PLAUSIBLE = {
   albumin: [10, 70], creatinine: [10, 2000], glucose: [1, 50], crp: [0, 500], lymphocytePct: [0, 100], mcv: [50, 140],
   rdw: [8, 35], alp: [5, 2000], wbc: [0.5, 100], hba1c: [3, 20], insulin: [0, 500], totalChol: [50, 600], ldl: [10, 500],
   hdl: [5, 200], triglycerides: [10, 5000], hemoglobin: [3, 25], ferritin: [1, 10000], vitaminD: [1, 200], b12: [50, 5000],
-  tsh: [0.001, 150], alt: [1, 5000], ast: [1, 5000], uricAcid: [0.5, 20],
+  tsh: [0.001, 150], alt: [1, 5000], ast: [1, 5000], uricAcid: [0.5, 20], potassium: [1.5, 10],
 };
 
 /** { key: { value, unit } } → { key: kanonik değer } */

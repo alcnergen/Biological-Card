@@ -60,7 +60,7 @@
       </div>${labsSectionHtml()}`;
       return;
     }
-    body.innerHTML = [bioHeroHtml(s), factorsHtml(s), findingsHtml(s), trendsHtml(s), labsSectionHtml(), sourcesHtml(s)].join("");
+    body.innerHTML = [bioHeroHtml(s), factorsHtml(s), findingsHtml(s), rhythmEntryHtml(s), trendsHtml(s), labsSectionHtml(), sourcesHtml(s)].join("");
     wireCharts(body);
   }
 
@@ -138,6 +138,7 @@
           <p>${esc(f.detail)}</p>
           <p class="finding__meaning">${esc(f.meaning)}</p>
           <ul>${f.actions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
+          ${f.id === "bradycardia" ? `<button class="btn btn--ghost btn--sm" type="button" data-rhythm-open>${icon("pulse")}Ritim takibini aç</button>` : ""}
           <p class="finding__source">Kaynak: ${esc(f.source)}</p>
         </div>
       </details>`;
@@ -147,6 +148,24 @@
       ${list.length ? `<div class="findings">${items}</div>` : `<div class="finding-ok">${icon("check")}<div><strong>Kılavuz eşiklerini aşan bir bulgu yok</strong><span>Nabız, ritim, tansiyon, oksijen, uyku ve kan değerlerin izlenen aralıklarda.</span></div></div>`}
       <p class="disclaimer">${icon("info")}<span>Biyokart tıbbi tanı koymaz. Bulgular yayımlanmış kılavuz eşiklerine göre otomatik üretilir ve bir hekimin değerlendirmesinin yerine geçmez. Göğüs ağrısı, bayılma, ani nefes darlığı ya da konuşma bozukluğu gibi belirtilerde <strong>112</strong>'yi ara.</span></p>
     </section>`;
+  }
+
+  // Ritim takibine giriş: kullanılıyorsa durumu, değilse kısa bir davet
+  function rhythmEntryHtml(s) {
+    const r = s.rhythm;
+    if (!r) {
+      return `<button class="rhythm-entry rhythm-entry--quiet" type="button" data-rhythm-open>
+        <span class="method__icon">${icon("pulse")}</span>
+        <span class="rhythm-entry__text"><strong>Ritim takibi</strong><span>Düşük nabız ya da bradikardi için belirti günlüğü, kılavuzlara dayalı uyarılar ve kardiyolog raporu.</span></span>
+        <span class="rhythm-entry__go">Aç →</span>
+      </button>`;
+    }
+    const sev = SEVERITY[r.level] || { label: r.status, icon: "check" };
+    return `<button class="rhythm-entry rhythm-entry--${esc(r.level)}" type="button" data-rhythm-open>
+      <span class="sev sev--${esc(r.level === "ok" ? "info" : r.level)}">${icon(r.level === "ok" ? "check" : sev.icon)}${esc(r.status)}</span>
+      <span class="rhythm-entry__text"><strong>Ritim takibi</strong><span>${esc(r.top ? r.top.title : I18N.t("Dinlenik nabız {n} bpm · belirti kaydı {m}", { n: r.rhr30 ?? "—", m: r.symptoms90 }))}</span></span>
+      <span class="rhythm-entry__go">Aç →</span>
+    </button>`;
   }
 
   // ---------- Grafikler ----------
@@ -664,7 +683,9 @@
       labsDialog.close();
       toast(vitals ? "Tahlil ve ölçümler kaydedildi." : "Tahlil kaydedildi.");
       await loadHealth(true);
-      B.showView("health");
+      // Ritim takibinden açıldıysa orada kal (TSH ve potasyum oraya da yansır)
+      if (B.state.view === "rhythm") window.BiyokartRhythm?.reload();
+      else B.showView("health");
     } catch (err) {
       $("#labs-error").textContent = err.message;
       $("#labs-error").hidden = false;

@@ -119,6 +119,7 @@ Nasıl çalışırsın:
 - Bir kavram sorulduğunda (HRV, VO2 maks, kardiyo fitness, dinlenik nabız, SpO2, uyku evreleri, uyku düzeni, biyolojik yaş, enerji bankası…) önce explain_metric aracını çağır. Tanımı oradan al, uydurma. Ardından kişinin kendi değerini, kişisel ortalamasını ve eğilimini get_metric_history ile ekle. Genel tanım + "senin değerin ne diyor" + "neyi iyileştirebilirsin" sırasını izle.
 - Sayı verirken birimini ve hangi dönemin ortalaması olduğunu söyle. Kişinin kendi geçmişiyle karşılaştır; HRV gibi kişiye özel ölçülerde başkalarıyla kıyaslama yapma.
 - Uyku değerlendirmesi istendiğinde evaluate_sleep aracını çağır ve şu başlıklarla değerlendir: süre, düzen (yatış/uyanış saatlerinin oynaması ve hafta sonu kayması), verimlilik, evreler (saatlerin evre tahmininin sınırlı olduğunu belirterek), uykunun toparlanmaya etkisi (HRV ve dinlenik nabız). En güçlü yanı ve en çok fayda getirecek 2-3 somut adımı yaz. Hedefleri araçtaki kılavuz değerlerine dayandır.
+- Düşük nabız, bradikardi, ritim, baş dönmesi ya da bayılma hissi sorulduğunda get_rhythm_report aracını çağır. Kılavuzlarda belirleyici olanın belirtinin düşük nabızla aynı anda olması olduğunu, saatin duraklamaları ölçemediğini ve aracın uyarılarını aynı şiddetle aktar; kendi başına daha hafif ya da daha ağır bir yorum yapma.
 - Bilgiyi kısa paragraflar ve maddelerle ver; gereksiz uzatma. Kaynak verdiğinde araçtaki kısa kaynak adını kullan.
 - Veri yoksa ya da yetersizse bunu açıkça söyle ve nasıl toplanacağını anlat (saati uykuda takmak, açık havada tempolu yürüyüşle VO2 maks ölçümü vb.).
 
@@ -181,6 +182,12 @@ const TOOLS = [
     strict: true,
   },
   {
+    name: "get_rhythm_report",
+    description: "Ritim takibi (bradikardi): uyarılar ve şiddetleri, 30 günlük dinlenik nabız ortancası, uyanıkken ve uykuda en düşük nabız, saatin düşük nabız ve düzensiz ritim bildirimleri, belirti günlüğü (her belirtinin o saatteki nabzıyla), nabzı yavaşlatabilen ilaçlar ve tahlil/uyku kaynaklı olası nedenler.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+    strict: true,
+  },
+  {
     name: "get_lab_results",
     description: "Kullanıcının kan tahlili sonuçları: her testin en güncel değeri, birimi, referans aralığı, yüksek/düşük/normal durumu ve tarihi.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
@@ -223,6 +230,11 @@ class AskBiyokart extends ChatAgent {
       case "get_metric_history": return metricHistory(ctx.days(), String(input.metric), Number(input.days) || 30);
       case "evaluate_sleep": return sleepEvaluation(ctx.days(), Number(input.nights) || 14);
       case "get_energy_bank": return ctx.energy() || { empty: true, message: "Enerji bankası için uyku verisi gerekiyor." };
+      case "get_rhythm_report": {
+        if (!ctx.rhythm) return { empty: true };
+        const { series, catalog, ...r } = ctx.rhythm();
+        return { ...r, symptoms: r.symptoms.slice(0, 20) };
+      }
       case "get_lab_results": return ctx.labs();
       case "get_clinical_findings": return ctx.findings();
       default: throw new UserError("Bilinmeyen araç: {name}", { name });

@@ -1549,3 +1549,73 @@ dialog.side-sheet[open] .sheet { animation: sideIn 0.3s var(--ease); }
 .lang-switch { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: transparent; color: var(--muted); font: 700 12px/1 var(--font); letter-spacing: 0.06em; cursor: pointer; }
 .lang-switch:hover { color: var(--text); border-color: var(--accent); }
 .auth__lang { position: absolute; top: max(20px, env(safe-area-inset-top, 0px)); right: max(20px, env(safe-area-inset-right, 0px)); z-index: 2; }
+
+/* Ritim takibi */
+.back-link { margin-bottom: 14px; display: inline-flex; }
+.page-head__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.rhythm-status { margin-top: 28px; display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--st-good); }
+.rhythm-status--watch { border-left-color: var(--st-watch); }
+.rhythm-status--consult { border-left-color: var(--st-consult); }
+.rhythm-status--urgent { border-left-color: var(--st-urgent); background: linear-gradient(90deg, rgba(208, 59, 59, 0.14), transparent 60%), var(--surface); }
+.rhythm-status__text { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.rhythm-status__text span { color: var(--muted); font-size: 14px; line-height: 1.55; }
+.rhythm-stats { margin-top: 16px; }
+.rhythm-lead { color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 72ch; margin-bottom: 16px; }
+.sw--s3 { width: 14px; height: 0; border-top: 2px dashed #8c8a96; border-radius: 0; vertical-align: 3px; }
+.sw--limit { width: 14px; height: 0; border-top: 2px dashed var(--st-urgent); border-radius: 0; vertical-align: 3px; }
+.sw--mark { width: 0; height: 0; border-radius: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--muted); }
+.chart__svg .line--s3 { stroke: #8c8a96; stroke-dasharray: 3 3; stroke-width: 1.6; }
+.chart__svg .limit { stroke: var(--st-urgent); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.chart__svg .rhythm-mark { fill: var(--muted); }
+.chart__svg .rhythm-mark--low { fill: var(--st-urgent); }
+.chart__note { margin-top: 10px; font-size: 12px; color: var(--faint); }
+.rhythm-form, .rhythm-settings { display: grid; gap: 16px; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); margin-bottom: 14px; }
+.rhythm-form fieldset, .rhythm-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.rhythm-form legend, .rhythm-settings legend { margin-bottom: 10px; }
+.rhythm-form__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 24px; }
+.rhythm-form__row .field { flex: 1 1 220px; }
+.rhythm-form__row .check { padding-bottom: 12px; }
+.rhythm-form__actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.rhythm-urgent { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius); background: rgba(208, 59, 59, 0.14); color: #ffd2cf; font-size: 14px; }
+.rhythm-urgent svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--st-urgent); }
+.symptoms, .causes, .rhythm-tips { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.symptom { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--faint); }
+.symptom--low { border-left-color: var(--st-urgent); }
+.symptom--borderline { border-left-color: var(--st-watch); }
+.symptom--normal { border-left-color: var(--st-good); }
+.symptom__main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.symptom__main span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.symptom .icon-btn { margin-left: auto; flex: none; }
+.symptom__hr { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.symptom__hr strong { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.symptom__hr small { font-size: 12px; color: var(--muted); margin-left: 3px; font-weight: 600; }
+.symptom__hr span { font-size: 12px; color: var(--faint); }
+.symptom--low .symptom__hr span { color: #ff9c95; }
+.cause { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+.cause span { color: var(--muted); font-size: 14px; line-height: 1.55; }
+.cause .btn { justify-self: start; margin-top: 6px; }
+.cause--missing { border-style: dashed; }
+.med-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px 20px; }
+.med-list .check { align-items: flex-start; font-size: 14px; line-height: 1.45; }
+.med-list .check input { margin-top: 1px; flex: none; }
+.rhythm-tips li { padding: 12px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 14px; line-height: 1.55; }
+.rhythm-tips strong { color: var(--text); }
+.empty--inline { padding: 20px; }
+.rhythm-entry { margin-top: 14px; width: 100%; display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); color: var(--text); text-align: left; cursor: pointer; transition: border-color 0.2s; }
+.rhythm-entry:hover { border-color: var(--border-strong); }
+.rhythm-entry--consult { border-left: 4px solid var(--st-consult); }
+.rhythm-entry--urgent { border-left: 4px solid var(--st-urgent); }
+.rhythm-entry--watch { border-left: 4px solid var(--st-watch); }
+.rhythm-entry__text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.rhythm-entry__text span { color: var(--muted); font-size: 14px; }
+.rhythm-entry__go { color: var(--accent); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.rhythm-entry .method__icon { width: 40px; height: 40px; flex: none; }
+@media (max-width: 720px) {
+  .rhythm-status { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .symptom { flex-wrap: wrap; }
+  .symptom__main { flex-basis: calc(100% - 60px); }
+  .symptom__hr { justify-items: start; text-align: left; }
+  .rhythm-entry .method__icon { display: none; }
+  .page-head__actions { width: 100%; }
+  .page-head__actions .btn { flex: 1; }
+}

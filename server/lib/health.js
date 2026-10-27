@@ -95,6 +95,7 @@ class HealthStore {
       for (const m of METRICS) if (d[m] != null) cur[m] = d[m];
       if (d.sleep) cur.sleep = d.sleep;
       if (d.hours) cur.hours = d.hours;
+      if (d.hrLows) cur.hrLows = d.hrLows;
       if (d.events) {
         cur.events = { ...(cur.events || {}) };
         for (const [k, n] of Object.entries(d.events)) cur.events[k] = Math.max(cur.events[k] || 0, n);
@@ -130,6 +131,19 @@ class HealthStore {
       }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
       manual: Object.entries(h.manual).map(([date, m]) => ({ date, ...m })).sort((a, b) => b.date.localeCompare(a.date)),
     };
+  }
+
+  // --- Ritim takibi (belirti günlüğü ve ayarlar) ------------------------------------------
+  rhythm(userId) {
+    const h = this.load(userId);
+    return h.rhythm || { settings: {}, symptoms: [] };
+  }
+
+  saveRhythm(userId, rhythm) {
+    const h = this.load(userId);
+    h.rhythm = { settings: rhythm.settings || {}, symptoms: (rhythm.symptoms || []).slice(-500) };
+    this.persist(userId);
+    return h.rhythm;
   }
 
   // --- Kan testleri ---------------------------------------------------------------------

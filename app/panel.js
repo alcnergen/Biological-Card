@@ -546,13 +546,15 @@
   });
 
   // ---------- Sekmeler ----------
-  const VIEWS = ["overview", "health", "nutrition", "cards", "devices"];
-  const HASH = { overview: "", health: "#saglik", nutrition: "#beslenme", cards: "#kartlar", devices: "#cihazlar" };
+  const VIEWS = ["overview", "health", "nutrition", "cards", "devices", "rhythm"];
+  // Ritim takibi sekme çubuğunda yer almaz; Sağlık'ın alt ekranıdır
+  const TAB_VIEWS = VIEWS.filter((v) => v !== "rhythm");
+  const HASH = { overview: "", health: "#saglik", nutrition: "#beslenme", cards: "#kartlar", devices: "#cihazlar", rhythm: "#ritim" };
   function showView(view, { push = true } = {}) {
     state.view = view;
     VIEWS.forEach((v) => { $(`#view-${v}`).hidden = v !== view; });
     $$("[data-view]").forEach((b) => {
-      const on = b.dataset.view === view;
+      const on = b.dataset.view === (view === "rhythm" ? "health" : view);
       b.setAttribute("aria-selected", String(on));
       if (b.classList.contains("tab")) b.tabIndex = on ? 0 : -1;
     });
@@ -564,8 +566,8 @@
   $(".tabs").addEventListener("keydown", (e) => {
     const dir = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!dir) return;
-    const i = VIEWS.indexOf(state.view);
-    const next = VIEWS[(i + dir + VIEWS.length) % VIEWS.length];
+    const i = TAB_VIEWS.indexOf(state.view === "rhythm" ? "health" : state.view);
+    const next = TAB_VIEWS[(i + dir + TAB_VIEWS.length) % TAB_VIEWS.length];
     showView(next);
     $(`#tab-${next}`).focus();
   });
@@ -1122,7 +1124,7 @@
   window.Biyokart = { api, toast, esc, icon, nf, fmtDate, state, showView, renderStats };
 
   // ---------- Başlat ----------
-  const viewFromHash = () => ({ "#saglik": "health", "#tahlil": "health", "#beslenme": "nutrition", "#kartlar": "cards", "#cihazlar": "devices" }[location.hash] || "overview");
+  const viewFromHash = () => ({ "#saglik": "health", "#tahlil": "health", "#beslenme": "nutrition", "#kartlar": "cards", "#cihazlar": "devices", "#ritim": "rhythm" }[location.hash] || "overview");
   showView(viewFromHash(), { push: false });
   window.addEventListener("hashchange", () => {
     if (location.hash === "#yeni") openTool();

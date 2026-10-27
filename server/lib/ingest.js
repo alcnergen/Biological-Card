@@ -176,13 +176,16 @@ class Collector {
     m.set(source, (m.get(source) || 0) + value);
   }
 
-  /** Saatlik kova: nabız ortalaması, adım ve aktif enerji (kaynak başına toplanır, en yüksek tek kaynak alınır) */
+  /** Saatlik kova: nabız ortalaması ve en düşüğü, adım ve aktif enerji (kaynak başına toplanır, en yüksek tek kaynak alınır) */
   addHour(date, hour, metric, value, source = "veri") {
     if (hour == null || hour < 0 || hour > 23 || !Number.isFinite(value)) return;
     const d = this.day(date);
     let h = d.hours.get(hour);
-    if (!h) { h = { hr: [0, 0], steps: new Map(), energy: new Map() }; d.hours.set(hour, h); }
-    if (metric === "hr") { h.hr[0] += value; h.hr[1] += 1; } else h[metric].set(source, (h[metric].get(source) || 0) + value);
+    if (!h) { h = { hr: [0, 0], min: null, steps: new Map(), energy: new Map() }; d.hours.set(hour, h); }
+    if (metric === "hr" || metric === "hrMin") {
+      if (h.min == null || value < h.min) h.min = value;
+      if (metric === "hr") { h.hr[0] += value; h.hr[1] += 1; }
+    } else h[metric].set(source, (h[metric].get(source) || 0) + value);
   }
 
   /** Uykudan uyanış ve yatış saati (uyanılan günün gece yarısına göre dakika; yatış önceki akşamsa negatif) */
@@ -239,9 +242,11 @@ class Collector {
         const hour = toNumber(h && (h.h ?? h.hour));
         if (hour == null) continue;
         const hr = toNumber(h.hr ?? h.heart_rate);
+        const hrMin = toNumber(h.hrMin ?? h.hr_min);
         const st = toNumber(h.steps);
         const en = toNumber(h.energy ?? h.active_energy);
         if (hr != null && hr > 25 && hr < 230) this.addHour(date, hour, "hr", hr);
+        if (hrMin != null && hrMin > 25 && hrMin < 230) this.addHour(date, hour, "hrMin", hrMin);
         if (st != null && st >= 0) this.addHour(date, hour, "steps", st);
         if (en != null && en >= 0) this.addHour(date, hour, "energy", en);
         used = true;
@@ -264,6 +269,9 @@ class Collector {
           h, hr: v.hr[1] ? Math.round(v.hr[0] / v.hr[1]) : null, steps: maxOf(v.steps) != null ? Math.round(maxOf(v.steps)) : null, energy: maxOf(v.energy) != null ? Math.round(maxOf(v.energy)) : null,
         }))
         : null;
+      // Ritim takibi için her saatin en düşük nabzı (yoksa ortalaması); 7 günle sınırlı değil
+      const hrLows = [...d.hours.entries()].filter(([, v]) => v.min != null || v.hr[1])
+        .sort((a, b) => a[0] - b[0]).map(([h, v]) => [h, Math.round(v.min ?? v.hr[0] / v.hr[1])]);
       const avg = (k) => (d.avg[k] ? d.avg[k][0] / d.avg[k][1] : null);
       // Telefon + saat aynı adımı iki kez sayar; en yüksek tek kaynağı al
       const maxSource = (m) => (m.size ? Math.max(...m.values()) : null);
@@ -291,6 +299,7 @@ class Collector {
         energy: maxSource(d.sums.energy),
         sleep: sleep && sleep.total > 0 ? { ...sleep, wake: d.wake, bed: d.bed } : null,
         ...(hours ? { hours } : {}),
+        ...(hrLows.length ? { hrLows } : {}),
       };
     });
     const sourceName = [...this.sources.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || sourceFallback;
@@ -540,7 +549,7 @@ function parseHealthAutoExport(col, metrics) {
           col.addAvg("hr", date, avg);
           col.addHour(date, localHour(p.date), "hr", avg);
           const min = toNumber(p.Min ?? p.min);
-          if (min != null) col.noteHrMin(date, min);
+          if (min != null) { col.noteHrMin(date, min); col.addHour(date, localHour(p.date), "hrMin", min); }
         } else {
           let v = toNumber(p.qty);
           if (v == null) continue;

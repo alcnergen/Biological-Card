@@ -42,6 +42,14 @@ function localParts(date, tz = "Europe/Istanbul") {
 
 // --- Sunucu mesajları (hatalar ve uyarılar) ---------------------------------------------------
 const EN = {
+  // Ritim takibi
+  "Uyanıkken nabız sınırı 25 ile 60 arasında olmalı.": "The awake heart rate limit must be between 25 and 60.",
+  "Geçersiz ilaç listesi.": "Invalid medication list.",
+  "Bir belirti seç.": "Choose a symptom.",
+  "Geçersiz zaman.": "Invalid time.",
+  "Belirti zamanı gelecekte olamaz.": "The symptom time can't be in the future.",
+  "Belirti zamanı en fazla bir yıl önce olabilir.": "The symptom time can be at most one year ago.",
+  "Belirti bulunamadı.": "Symptom not found.",
   // Genel
   "Sunucuda bir hata oluştu.": "Something went wrong on the server.",
   "Bulunamadı.": "Not found.",
