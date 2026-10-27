@@ -47,6 +47,10 @@ class Api(private val baseUrl: String) {
 
     suspend fun summary(token: String): JSONObject = call("GET", "/api/device/summary", null, token)
 
+    /** Ritim takibi: belirti kaydı (zaman şimdi; o saatteki nabızla eşleşme sunucuda yapılır) */
+    suspend fun logSymptom(token: String, type: String, note: String, ecg: Boolean): JSONObject =
+        call("POST", "/api/device/rhythm/symptoms", JSONObject().put("type", type).put("note", note).put("ecg", ecg).put("at", java.time.Instant.now().toString()), token)
+
     suspend fun cards(token: String): List<JSONObject> {
         val arr = call("GET", "/api/device/dashboard", null, token).getJSONArray("cards")
         return List(arr.length()) { arr.getJSONObject(it) }

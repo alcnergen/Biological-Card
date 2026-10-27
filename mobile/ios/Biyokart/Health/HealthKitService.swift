@@ -131,15 +131,16 @@ final class HealthKitService {
         }
     }
 
-    /// Saatlik istatistik (enerji bankası için): gün → saat → değer
-    func hourly(_ metric: Metric, from start: Date, to end: Date) async throws -> [String: [Int: Double]] {
+    /// Saatlik istatistik (enerji bankası ve ritim takibi için): gün → saat → değer
+    /// - Parameter minimum: ortalama yerine saatin en düşük değeri (ritim takibinde nabız için)
+    func hourly(_ metric: Metric, from start: Date, to end: Date, minimum: Bool = false) async throws -> [String: [Int: Double]] {
         let type = HKQuantityType(metric.identifier)
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
         return try await withCheckedThrowingContinuation { continuation in
             let query = HKStatisticsCollectionQuery(
                 quantityType: type,
                 quantitySamplePredicate: predicate,
-                options: metric.options,
+                options: minimum ? .discreteMin : metric.options,
                 anchorDate: Calendar.current.startOfDay(for: start),
                 intervalComponents: DateComponents(hour: 1)
             )
@@ -154,7 +155,7 @@ final class HealthKitService {
                 }
                 var out: [String: [Int: Double]] = [:]
                 results?.enumerateStatistics(from: start, to: end) { stats, _ in
-                    let quantity = metric.options.contains(.cumulativeSum) ? stats.sumQuantity() : stats.averageQuantity()
+                    let quantity = minimum ? stats.minimumQuantity() : metric.options.contains(.cumulativeSum) ? stats.sumQuantity() : stats.averageQuantity()
                     guard let quantity else { return }
                     let hour = Calendar.current.component(.hour, from: stats.startDate)
                     out[Self.dayKey(stats.startDate), default: [:]][hour] = quantity.doubleValue(for: metric.unit)

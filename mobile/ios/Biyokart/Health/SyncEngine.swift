@@ -77,6 +77,17 @@ actor SyncEngine {
                 }
             }
         }
+        // Ritim takibi için son 90 günün saatlik en düşük nabzı (uyanıkken ve uykuda ayrı değerlendirilir)
+        if let hr = HealthKitService.metrics.first(where: { $0.key == "hr" }) {
+            let rhythmStart = max(start, calendar.date(byAdding: .day, value: -89, to: calendar.startOfDay(for: end))!)
+            for (day, hours) in try await health.hourly(hr, from: rhythmStart, to: end, minimum: true) {
+                for (h, v) in hours {
+                    var item = hourly[day, default: [:]][h] ?? HourPayload(h: h)
+                    item.hrMin = v.rounded()
+                    hourly[day, default: [:]][h] = item
+                }
+            }
+        }
         let clock: DateFormatter = {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
@@ -89,6 +100,7 @@ actor SyncEngine {
         var dates = Set<String>()
         byKey.values.forEach { dates.formUnion($0.keys) }
         dates.formUnion(nights.keys)
+        dates.formUnion(hourly.keys)
         let startKey = HealthKitService.dayKey(start)
 
         let days: [DayPayload] = dates.filter { $0 >= startKey }.sorted().map { date in

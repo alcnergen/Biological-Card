@@ -64,6 +64,23 @@ Pro üyeler için kendi verilerini açıklayan asistan (`server/lib/ask.js`). He
 - **Uyku değerlendirmesi:** süre, uyku verimliliği, derin/REM payı, yatış ve uyanış saatlerinin oynaması ve hafta sonu kayması sunucuda hesaplanır. Hedefler kılavuzlara dayanır: AASM/SRS 2015, Ohayon 2004, Windred 2024. Ajan bu ölçüleri yorumlar ve 2-3 somut adım önerir.
 - **Araçlar:** `explain_metric`, `get_health_summary`, `get_metric_history`, `evaluate_sleep`, `get_energy_bank`, `get_lab_results`, `get_clinical_findings`. Hepsi salt okunurdur; ajan hiçbir şey kaydetmez.
 
+## Ritim takibi (bradikardi)
+
+Nabzı yavaş olanlar (sinüs bradikardisi) için izlem (`server/lib/rhythm.js`). Panelde Sağlık › Ritim takibi (`/panel#ritim`). Telefon uygulamalarının Bugün ekranında da tek dokunuşla belirti kaydı var.
+
+- **Kılavuzlar:** ACC/AHA/HRS 2018 ve ESC 2021. İkisinde de kalp pili için kesin bir nabız ya da duraklama sınırı yok; belirleyici olan belirtinin düşük nabızla aynı anda olması. Modül bu yüzden nabzı belirti günlüğüyle eşler.
+- **Veri:**
+  - Telefonlar son 90 günün saatlik en düşük nabzını gönderir (`hours[].hrMin`).
+  - Sunucu her günün saatlik en düşüklerini `hrLows` olarak saklar; bu, 7 günle sınırlı değildir.
+  - Saatler, saatin uyku kaydına göre uyku ve uyanıklık diye ayrılır.
+- **Uyarılar:**
+  - **Acil:** son 7 günde bayılma ya da son 24 saatte göğüs ağrısı kaydı; ayrıca potasyum ≥6.
+  - **Hekime danış:** belirti ile sınırın altındaki nabız aynı saatte; uyanıkken saat ortalaması sınırın altında; son 30 günde ≥3 düşük nabız bildirimi; düzensiz ritim bildirimi ile bradikardi birlikte (taşi-bradi); aylar içinde süren düşüş; yüksek TSH, potasyum ya da gece oksijen düşüşleri.
+  - **İzle:** belirtisiz düşük dinlenik nabız ya da uyanıkken kısa düşüşler.
+- **Kişisel ayarlar:** Uyanık nabız sınırı (varsayılan 40) kardiyoloğun söylediği değere göre değiştirilebilir; hekimin önerisi ve nabzı yavaşlatabilen ilaçlar kaydedilir.
+- **Rapor:** `GET /api/rhythm/report` kardiyolog için yazdırılabilir bir sayfa döner. İçinde 90 günlük grafik, belirti-nabız tablosu, ilaçlar ve TSH/potasyum var.
+- **Sınırlar:** Saatin optik sensörü duraklamaları ölçemez; modül Holter ya da olay kaydedicinin yerine geçmez ve tanı koymaz.
+
 ## Enerji bankası
 
 Gün boyunca 0-100 arası bir enerji düzeyi (`server/lib/energy.js`). Panelin Genel bakış ekranında, telefon uygulamalarının Bugün ekranında ve saat görünümünde gösterilir.
@@ -181,6 +198,7 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - `GET /api/summary` (ya da Bearer ile `/api/device/summary`): hesaptaki veriden canlı biyolojik yaş, toparlanma, uyku ve yorumlar
 - Uygulama içi kartlar: `/api/device/dashboard`, `/api/device/cards/…`, `/api/device/jobs…` (Bearer) panelin aynı uçlarını kullanır
 - `POST /api/ingest`: cihazlardan veri alır. Gövdedeki `permissions` alanı izin verilen veri türlerini bildirir; `days` boşsa yalnızca durum güncellenir. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
+- `GET /api/rhythm`: ritim takibi değerlendirmesi (seviye, uyarılar, 90 günlük seri, belirtiler, nedenler) · `POST /api/rhythm/symptoms` `{type, at, note, ecg}` · `DELETE /api/rhythm/symptoms/:id` · `PUT /api/rhythm/settings` `{awakeLow, doctorSet, doctorNote, meds, otherMeds}` · `GET /api/rhythm/report` (yazdırılabilir HTML). Telefon uygulamaları aynı uçları `/api/device/rhythm/...` altında cihaz anahtarıyla kullanır.
 - `GET /api/labs`: katalog, tahliller (her değer için yüksek/düşük/normal) ve rapor okumanın açık olup olmadığı (`reader`)
 - `POST /api/labs/read`: gövde PDF, JPG, PNG ya da WEBP (en çok 15 MB). Yapay zekâ raporu okur, değerleri kataloğa eşler, birimleri tanır ve bir **taslak** döner. Hiçbir şey kaydedilmez; kullanıcı panelde kontrol edip `POST /api/labs` ile kaydeder. Dosya diske yazılmaz · `POST /api/labs` `{date, note, values: {anahtar: {value, unit}}}` · `DELETE /api/labs/:id`
 - `GET /api/billing` · `POST /api/billing/checkout`: yalnızca `BILLING_TEST_MODE=1` iken 30 günlük Pro açar

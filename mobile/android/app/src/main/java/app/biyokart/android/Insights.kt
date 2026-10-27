@@ -95,6 +95,17 @@ class InsightsViewModel(app: Application) : AndroidViewModel(app) {
         } finally { loading = false }
     }
 
+    /** Belirti kaydeder, özeti yeniler; kullanıcıya gösterilecek sonucu döner */
+    fun logSymptom(type: String, note: String, ecg: Boolean, done: (String?, String?) -> Unit) = viewModelScope.launch {
+        val token = prefs.token ?: return@launch
+        try {
+            val s = api.logSymptom(token, type, note, ecg).getJSONObject("symptom")
+            val min = s.optJSONObject("hr")?.takeIf { !it.isNull("min") }?.optInt("min")
+            done(if (min != null) L("Kaydedildi · o saatte en düşük nabız $min bpm", "Saved · lowest heart rate that hour $min bpm") else L("Kaydedildi. Nabız verisi eşitlenince eşleşecek.", "Saved. It will be matched once heart rate data syncs."), null)
+            summary = api.summary(token)
+        } catch (e: Exception) { done(null, e.message) }
+    }
+
     fun svg(id: String): String? = svgs[id]
 
     fun loadSvg(id: String) = viewModelScope.launch {
@@ -290,7 +301,8 @@ private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: (
                 BioAge(s)
                 Metrics(s)
                 s.optJSONArray("findings")?.takeIf { it.length() > 0 }?.let { Findings(it) }
-                PanelShortcuts(main)
+                s.optJSONObject("rhythm")?.let { RhythmPanel(it, vm, main) }
+                PanelShortcuts(main, showRhythm = s.optJSONObject("rhythm") == null)
                 s.optJSONObject("bioAge")?.optJSONArray("factors")?.takeIf { it.length() > 0 }?.let { arr ->
                     Panel {
                         Text(L("Neler etkiliyor", "What's driving it"), color = Color.White, fontWeight = FontWeight.Bold)
@@ -373,9 +385,109 @@ private fun Findings(arr: org.json.JSONArray) {
     }
 }
 
+/** Ritim takibi (bradikardi): durum, tek dokunuşla belirti kaydı ve paneldeki ayrıntılar */
+@Composable
+private fun RhythmPanel(r: JSONObject, vm: InsightsViewModel, main: MainViewModel) {
+    val ctx = LocalContext.current
+    var logging by remember { mutableStateOf(false) }
+    val level = r.optString("level")
+    val color = when (level) {
+        "urgent" -> Color(0xFFD03B3B)
+        "consult" -> Color(0xFFEC835A)
+        "watch" -> Color(0xFFFAB219)
+        else -> SuccessColor
+    }
+    Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(L("Ritim takibi", "Rhythm tracking"), color = Color.White, fontWeight = FontWeight.Bold)
+            Text(r.optString("status"), color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        r.optJSONObject("top")?.let { Text(it.optString("title"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (!r.isNull("rhr30")) Stat(L("Dinlenik", "Resting"), r.optInt("rhr30").toString())
+            if (!r.isNull("awakeMin14")) Stat(L("Uyanıkken en düşük", "Lowest awake"), r.optInt("awakeMin14").toString())
+            Stat(L("Belirti, 90 gün", "Symptoms, 90 days"), r.optInt("symptoms90").toString())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { logging = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color(0xFF160B05))) {
+                Text(L("Belirti kaydet", "Log a symptom"), fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = { main.openPanel("ritim") { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }, modifier = Modifier.weight(1f)) {
+                Text(L("Ayrıntılar ve rapor", "Details and report"), color = Color.White)
+            }
+        }
+    }
+    if (logging) SymptomDialog(r, vm, main) { logging = false }
+}
+
+@Composable
+private fun Stat(label: String, value: String) {
+    Column {
+        Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = MutedColor, fontSize = 11.sp)
+    }
+}
+
+/** Belirti kaydı: zaman şimdi; nabız eşleşmesi sunucuda yapılır */
+@Composable
+private fun SymptomDialog(r: JSONObject, vm: InsightsViewModel, main: MainViewModel, onClose: () -> Unit) {
+    val types = r.optJSONArray("symptomTypes") ?: return
+    var selected by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf("") }
+    var ecg by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (result != null) L("Belirti kaydedildi", "Symptom logged") else L("Ne hissettin?", "What did you feel?")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (result != null) {
+                    Text(result!!, color = SuccessColor, fontWeight = FontWeight.Bold)
+                    Text(L("Belirtiyi kardiyoloğuna gösterebilmen için panelde ve raporda saklanır.", "It's kept in the dashboard and the report so you can show it to your cardiologist."), color = MutedColor, fontSize = 13.sp)
+                } else {
+                    for (i in 0 until types.length()) {
+                        val t = types.getJSONObject(i)
+                        val key = t.optString("key")
+                        Row(Modifier.fillMaxWidth().clickable { selected = key }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = selected == key, onClick = { selected = key })
+                            Text(t.optString("label"))
+                        }
+                    }
+                    if (selected in listOf("syncope", "presyncope", "chestPain")) {
+                        Text(L("Şu an bayıldıysan, bayılacak gibiysen ya da göğüs ağrın varsa önce 112'yi ara.", "If you've just fainted, feel about to faint or have chest pain, call your local emergency number first."),
+                            color = Color(0xFFFFB0AB), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { ecg = !ecg }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = ecg, onCheckedChange = { ecg = it })
+                        Text(L("Saatimde EKG kaydı aldım", "I recorded an ECG on my watch"))
+                    }
+                    OutlinedTextField(note, { note = it.take(500) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(L("Not (isteğe bağlı)", "Note (optional)")) })
+                    error?.let { Text(it, color = Color(0xFFFF8A84), fontSize = 13.sp) }
+                }
+            }
+        },
+        confirmButton = {
+            if (result != null) TextButton(onClick = onClose) { Text(L("Tamam", "Done")) }
+            else TextButton(enabled = selected != null && !busy, onClick = {
+                busy = true
+                vm.logSymptom(selected!!, note.trim(), ecg) { msg, err ->
+                    busy = false
+                    result = msg
+                    error = err
+                    // Son saatin nabzı henüz gelmemiş olabilir: eşitle, eşleşme sunucuda güncellenir
+                    if (msg != null) main.syncNow()
+                }
+            }) { Text(L("Kaydet", "Save")) }
+        },
+        dismissButton = { if (result == null) TextButton(onClick = onClose) { Text(L("Vazgeç", "Cancel")) } },
+    )
+}
+
 /** Kan tahlili ve beslenme koçu web panelinde: şifresiz geçişle ilgili sekmeyi açar */
 @Composable
-private fun PanelShortcuts(main: MainViewModel) {
+private fun PanelShortcuts(main: MainViewModel, showRhythm: Boolean) {
     val ctx = LocalContext.current
     fun open(tab: String) = main.openPanel(tab) { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     Column(
@@ -385,6 +497,16 @@ private fun PanelShortcuts(main: MainViewModel) {
     ) {
         Icon(Icons.Filled.AutoAwesome, null, tint = AccentColor)
         Text(L("Ask Biyokart · verilerini sor", "Ask Biyokart · ask about your data"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    }
+    if (showRhythm) {
+        Row(
+            Modifier.fillMaxWidth().background(SurfaceColor, RoundedCornerShape(20.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable { open("ritim") }.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.MonitorHeart, null, tint = AccentColor)
+            Text(L("Ritim takibi · belirti günlüğü", "Rhythm tracking · symptom diary"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(Triple(L("Kan tahlili ekle", "Add blood test"), Icons.Filled.Science, "tahlil"), Triple(L("Beslenme ve diyetisyen", "Nutrition and dietitian"), Icons.Filled.Restaurant, "beslenme")).forEach { (title, icon, tab) ->

@@ -38,6 +38,7 @@ struct IngestResponse: Decodable {
 struct HourPayload: Encodable {
     let h: Int
     var hr: Double?
+    var hrMin: Double?
     var steps: Double?
     var energy: Double?
 }
@@ -185,6 +186,13 @@ struct APIClient {
 
     func summary(token: String) async throws -> Summary {
         try await send("/api/device/summary", method: "GET", body: nil, token: token)
+    }
+
+    /// Ritim takibi: belirti kaydı (zaman şimdi; nabızla eşleşme sunucuda yapılır)
+    func logSymptom(type: String, note: String, ecg: Bool, token: String) async throws -> SymptomResponse {
+        struct Body: Encodable { let type: String; let note: String; let ecg: Bool; let at: String }
+        let at = ISO8601DateFormatter().string(from: Date())
+        return try await send("/api/device/rhythm/symptoms", method: "POST", encodable: Body(type: type, note: note, ecg: ecg, at: at), token: token)
     }
 
     func cards(token: String) async throws -> [CardMeta] {

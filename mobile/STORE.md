@@ -41,6 +41,11 @@ ASK BIYOKART (Pro)
 CLINICAL FINDINGS
 • Your resting heart rate, rhythm notifications, blood pressure, night-time oxygen and blood values are checked against current guideline thresholds, with the guideline named under every finding.
 
+RHYTHM TRACKING FOR A LOW HEART RATE
+• For people with a slow heart rate (bradycardia): log a symptom such as dizziness in one tap and it's matched with your heart rate at that hour.
+• Separates sleep from waking hours, tracks low heart rate and irregular rhythm notifications, and lists medications and lab values that can slow the heart.
+• A printable report to take to your cardiologist.
+
 BLOOD TESTS
 • Upload a PDF or a photo of your lab report and AI fills in the values for you to check and confirm.
 
@@ -98,6 +103,11 @@ ASK BIYOKART (Pro)
 KLİNİK BULGULAR
 • Dinlenik nabzın, ritim bildirimlerin, tansiyonun, gece oksijenin ve kan değerlerin güncel kılavuz eşikleriyle karşılaştırılır; her bulgunun altında kılavuzun adı yazar.
 
+DÜŞÜK NABIZ İÇİN RİTİM TAKİBİ
+• Nabzı yavaş olanlar (bradikardi) için: baş dönmesi gibi bir belirtiyi tek dokunuşla kaydet, o saatteki nabzınla eşleşsin.
+• Uyku ve uyanıklık saatlerini ayırır; düşük nabız ve düzensiz ritim bildirimlerini, nabzı yavaşlatabilen ilaçları ve tahlil değerlerini izler.
+• Kardiyoloğuna götürebileceğin yazdırılabilir rapor.
+
 KAN TAHLİLLERİ
 • Laboratuvar raporunun PDF'ini ya da fotoğrafını yükle; yapay zekâ değerleri doldurur, sen kontrol edip onaylarsın.
 
@@ -141,7 +151,7 @@ Her dil için ayrı ekran görüntüsü yükle: cihazı (ya da simülatörü) o 
 ## Bütün pazarlarda yayından önce
 
 - **Tıbbi cihaz düzenlemeleri:**
-  - "Klinik bulgular" (ritim, tansiyon, oksijen eşikleri) ve PhenoAge bazı ülkelerde tıbbi cihaz yazılımı sayılabilir: AB'de MDR, ABD'de FDA, Birleşik Krallık'ta MHRA.
+  - "Klinik bulgular" (ritim, tansiyon, oksijen eşikleri), Ritim takibi uyarıları ve PhenoAge bazı ülkelerde tıbbi cihaz yazılımı sayılabilir: AB'de MDR, ABD'de FDA, Birleşik Krallık'ta MHRA.
   - Metinler tanı koymadığını ve kılavuz eşiklerine dayandığını söylüyor. Yine de yayından önce bu pazarlar için bir düzenleyici görüş alınmalıdır.
   - Gerekirse bu bölüm ülke bazında kapatılabilir.
 - **Acil numara:** Türkçede 112 yazar; İngilizcede "yerel acil numaran" denir.

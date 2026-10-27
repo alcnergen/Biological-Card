@@ -134,3 +134,22 @@
 "Gönderilecek yeni veri yok. Sağlık izinlerini kontrol et." = "No new data to send. Check your Health permissions.";
 "Bu cihazın bağlantısı panelden kaldırılmış. Yeniden bağlan." = "This device was removed in the dashboard. Connect again.";
 "Kart üretilemedi." = "The card couldn't be generated.";
+
+/* Rhythm tracking */
+"Ritim takibi" = "Rhythm tracking";
+"Ritim takibi · belirti günlüğü" = "Rhythm tracking · symptom diary";
+"Dinlenik" = "Resting";
+"Uyanıkken en düşük" = "Lowest awake";
+"Belirti, 90 gün" = "Symptoms, 90 days";
+"Belirti kaydet" = "Log a symptom";
+"Ayrıntılar ve rapor" = "Details and report";
+"Ne hissettin?" = "What did you feel?";
+"Şu an bayıldıysan, bayılacak gibiysen ya da göğüs ağrın varsa önce 112'yi ara." = "If you've just fainted, feel about to faint or have chest pain, call your local emergency number first.";
+"Saatimde EKG kaydı aldım" = "I recorded an ECG on my watch";
+"Not (isteğe bağlı)" = "Note (optional)";
+"Zaman şimdi olarak kaydedilir. Mümkünse saatinde EKG uygulamasıyla 30 saniyelik kayıt al." = "The time is saved as now. If you can, take a 30-second recording with your watch's ECG app.";
+"Kaydedildi · o saatte en düşük nabız %lld bpm" = "Saved · lowest heart rate that hour %lld bpm";
+"Kaydedildi. Nabız verisi eşitlenince eşleşecek." = "Saved. It will be matched once heart rate data syncs.";
+"Belirtiyi kardiyoloğuna gösterebilmen için panelde ve raporda saklanır." = "It's kept in the dashboard and the report so you can show it to your cardiologist.";
+"Tamam" = "Done";
+"Biyokart hesabına bağlı değilsin." = "You're not connected to a Biyokart account.";

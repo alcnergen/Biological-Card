@@ -138,6 +138,28 @@ class HealthReader(private val context: Context) {
             for ((date, arr) in hourly) day(LocalDate.parse(date)).put("hours", arr)
         }
 
+        // Ritim takibi için son 90 günün saatlik en düşük nabzı (uyanıkken ve uykuda ayrı değerlendirilir)
+        if (has("hr")) {
+            val rhythmStart = maxOf(start, end.minusDays(89))
+            val groups = client.aggregateGroupByDuration(
+                AggregateGroupByDurationRequest(
+                    metrics = setOf(HeartRateRecord.BPM_MIN),
+                    timeRangeFilter = TimeRangeFilter.between(rhythmStart.atStartOfDay(), end.plusDays(1).atStartOfDay()),
+                    timeRangeSlicer = Duration.ofHours(1),
+                )
+            )
+            for (g in groups) {
+                val min = g.result[HeartRateRecord.BPM_MIN] ?: continue
+                val local = g.startTime.atZone(g.zoneOffset)
+                val d = day(local.toLocalDate())
+                val arr = d.optJSONArray("hours") ?: JSONArray().also { d.put("hours", it) }
+                // Aynı saatin kaydı varsa ona ekle, yoksa yalnızca en düşük nabızla yeni kayıt aç
+                val item = (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.optInt("h", -1) == local.hour }
+                    ?: JSONObject().put("h", local.hour).also { arr.put(it) }
+                item.put("hrMin", min)
+            }
+        }
+
         if (has("hrv")) {
             readAll(HeartRateVariabilityRmssdRecord::class, range)
                 .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }

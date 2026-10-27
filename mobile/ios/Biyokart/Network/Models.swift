@@ -24,6 +24,19 @@ struct Summary: Decodable {
     struct Recovery: Decodable { let score: Int; let label: String }
     struct Sleep: Decodable { let score: Int; let avgH: Double? }
     struct Heart: Decodable { let level: String? }
+    /// Ritim takibi (bradikardi): yalnızca kullanılıyorsa ya da dikkat gerektiren bir şey varsa gelir
+    struct Rhythm: Decodable {
+        struct Top: Decodable { let title: String; let level: String }
+        struct SymptomType: Decodable, Identifiable, Hashable { let key: String; let label: String; var id: String { key } }
+        let level: String
+        let status: String
+        let threshold: Int
+        let top: Top?
+        let rhr30: Int?
+        let awakeMin14: Int?
+        let symptoms90: Int
+        let symptomTypes: [SymptomType]
+    }
 
     let empty: Bool
     let message: String?
@@ -39,6 +52,18 @@ struct Summary: Decodable {
     let insights: [String]?
     let findings: [Finding]?
     let energy: Energy?
+    let rhythm: Rhythm?
+}
+
+/// Belirti kaydının cevabı: o saatteki nabızla eşleşme
+struct SymptomResponse: Decodable {
+    struct Symptom: Decodable {
+        struct HR: Decodable { let min: Int? }
+        let label: String
+        let match: String
+        let hr: HR
+    }
+    let symptom: Symptom
 }
 
 struct CardMeta: Decodable, Identifiable, Hashable {

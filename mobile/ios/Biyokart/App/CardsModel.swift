@@ -37,6 +37,14 @@ final class CardsModel: ObservableObject {
         }
     }
 
+    /// Belirti kaydeder ve özeti yeniler; kullanıcıya gösterilecek sonucu döner
+    func logSymptom(type: String, note: String, ecg: Bool) async throws -> SymptomResponse {
+        guard let token = Session.token else { throw APIError(message: String(localized: "Biyokart hesabına bağlı değilsin."), status: 401) }
+        let res = try await api.logSymptom(type: type, note: note, ecg: ecg, token: token)
+        await refresh()
+        return res
+    }
+
     func svg(for card: CardMeta) async -> String? {
         if let cached = svgs[card.id] { return cached }
         guard let token = Session.token, let svg = try? await api.cardSVG(id: card.id, token: token) else { return nil }

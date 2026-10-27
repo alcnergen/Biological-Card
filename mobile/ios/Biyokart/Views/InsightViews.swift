@@ -83,6 +83,7 @@ struct TodayView: View {
                         BioAgeCard(summary: s)
                         MetricGrid(summary: s)
                         if let findings = s.findings, !findings.isEmpty { FindingsCard(findings: findings) }
+                        if let r = s.rhythm { RhythmCard(rhythm: r) }
                         PanelShortcuts()
                         if let factors = s.bioAge?.factors, !factors.isEmpty { FactorsCard(factors: factors) }
                         if let insights = s.insights, !insights.isEmpty { InsightsCard(insights: insights) }
@@ -329,12 +330,148 @@ private struct FindingsCard: View {
     }
 }
 
+/// Ritim takibi (bradikardi): durum, tek dokunuşla belirti kaydı ve paneldeki ayrıntılar
+private struct RhythmCard: View {
+    @EnvironmentObject var model: AppModel
+    let rhythm: Summary.Rhythm
+    @State private var showLog = false
+
+    private var color: Color {
+        switch rhythm.level {
+        case "urgent": return Color(red: 0.82, green: 0.23, blue: 0.23)
+        case "consult": return Color(red: 0.93, green: 0.51, blue: 0.35)
+        case "watch": return Color(red: 0.98, green: 0.70, blue: 0.10)
+        default: return Theme.success
+        }
+    }
+
+    var body: some View {
+        Card {
+            HStack {
+                Text("Ritim takibi").font(.headline)
+                Spacer()
+                Label(rhythm.status, systemImage: rhythm.level == "ok" ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.bold)).foregroundStyle(color)
+            }
+            if let top = rhythm.top { Text(top.title).font(.subheadline.weight(.semibold)) }
+            HStack(spacing: 18) {
+                if let r = rhythm.rhr30 { stat(String(localized: "Dinlenik"), "\(r)") }
+                if let a = rhythm.awakeMin14 { stat(String(localized: "Uyanıkken en düşük"), "\(a)") }
+                stat(String(localized: "Belirti, 90 gün"), "\(rhythm.symptoms90)")
+            }
+            HStack(spacing: 10) {
+                Button { showLog = true } label: {
+                    Label("Belirti kaydet", systemImage: "plus.circle.fill").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.accent)
+                Button { Task { await model.openPanel(to: "ritim") } } label: {
+                    Text("Ayrıntılar ve rapor").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .sheet(isPresented: $showLog) { SymptomSheet(types: rhythm.symptomTypes) }
+    }
+
+    private func stat(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title3.weight(.heavy)).monospacedDigit()
+            Text(label).font(.caption2).foregroundStyle(Theme.muted)
+        }
+    }
+}
+
+/// Belirti kaydı: zaman şimdi; o saatteki nabızla eşleşme sunucuda yapılır
+struct SymptomSheet: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cards: CardsModel
+    @Environment(\.dismiss) private var dismiss
+    let types: [Summary.Rhythm.SymptomType]
+    @State private var selected: String?
+    @State private var note = ""
+    @State private var ecg = false
+    @State private var busy = false
+    @State private var result: String?
+    @State private var error: String?
+
+    private var urgent: Bool { ["syncope", "presyncope", "chestPain"].contains(selected ?? "") }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let result {
+                        Label(result, systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.success)
+                        Text("Belirtiyi kardiyoloğuna gösterebilmen için panelde ve raporda saklanır.").font(.subheadline).foregroundStyle(Theme.muted)
+                        PrimaryButton(title: "Tamam") { dismiss() }
+                    } else {
+                        Text("Ne hissettin?").font(.title3.weight(.bold))
+                        ForEach(types) { t in
+                            Button { selected = t.key } label: {
+                                HStack {
+                                    Text(t.label).font(.body)
+                                    Spacer()
+                                    if selected == t.key { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
+                                }
+                                .padding(14)
+                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == t.key ? Theme.accent : .white.opacity(0.08)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if urgent {
+                            ErrorBanner(text: String(localized: "Şu an bayıldıysan, bayılacak gibiysen ya da göğüs ağrın varsa önce 112'yi ara."))
+                        }
+                        Toggle("Saatimde EKG kaydı aldım", isOn: $ecg).font(.subheadline)
+                        TextField("Not (isteğe bağlı)", text: $note)
+                            .padding(14).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                        Text("Zaman şimdi olarak kaydedilir. Mümkünse saatinde EKG uygulamasıyla 30 saniyelik kayıt al.")
+                            .font(.caption).foregroundStyle(Theme.muted)
+                        if let error { ErrorBanner(text: error) }
+                        PrimaryButton(title: "Kaydet", busy: busy) { Task { await save() } }
+                            .disabled(selected == nil)
+                    }
+                }
+                .padding(20)
+                .readableWidth()
+            }
+            .background(Theme.background)
+            .navigationTitle("Belirti kaydet")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+        }
+    }
+
+    private func save() async {
+        guard let selected else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let res = try await cards.logSymptom(type: selected, note: note, ecg: ecg)
+            if let hr = res.symptom.hr.min {
+                result = String(localized: "Kaydedildi · o saatte en düşük nabız \(hr) bpm")
+            } else {
+                result = String(localized: "Kaydedildi. Nabız verisi eşitlenince eşleşecek.")
+            }
+            // Son saatin nabzı henüz gelmemiş olabilir: eşitle, eşleşme sunucuda güncellenir
+            Task { await model.syncNow(); await cards.refresh() }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 /// Kan tahlili ve beslenme koçu web panelinde: şifresiz geçişle ilgili sekmeyi açar
 private struct PanelShortcuts: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cards: CardsModel
     var body: some View {
         VStack(spacing: 12) {
             shortcut("Ask Biyokart · verilerini sor", symbol: "sparkles", tab: "sor")
+            if cards.summary?.rhythm == nil {
+                shortcut("Ritim takibi · belirti günlüğü", symbol: "waveform.path.ecg", tab: "ritim")
+            }
             HStack(spacing: 12) {
                 shortcut("Kan tahlili ekle", symbol: "testtube.2", tab: "tahlil")
                 shortcut("Beslenme ve diyetisyen", symbol: "fork.knife", tab: "beslenme")
