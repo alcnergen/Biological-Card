@@ -1677,7 +1677,24 @@ dialog.side-sheet[open] .sheet { animation: sideIn 0.3s var(--ease); }
   .bp-cell { height: 34px; }
 }
 .bp-grid__row--head .is-skipped { opacity: 0.55; }
-.bp-grid > .muted-note { margin-top: 4px; }
 .bp-more { margin-top: 10px; }
 .bp-more summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; padding: 6px 0; }
 .bp-more .symptoms { margin-top: 10px; }
+
+/* Dar ekran: kart başlıkları, belirti kartları ve 7 günlük tablo */
+.symptom__note { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .finding summary { flex-wrap: wrap; row-gap: 8px; }
+  .finding summary .finding__title { flex: 1 1 calc(100% - 24px); order: 2; }
+  .finding summary .sev { order: 1; }
+  .finding summary::after { order: 1; }
+  .symptom { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 12px; }
+  .symptom__main { grid-column: 1; }
+  .symptom .icon-btn { grid-column: 2; grid-row: 1; margin: 0; }
+  .symptom__hr { grid-column: 1 / -1; grid-row: 2; justify-items: start; text-align: left; }
+  .bp-grid__row { grid-template-columns: 50px repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .bp-cell { height: 32px; border-radius: 8px; }
+}
+/* Uzun çeviriler (ör. "Start the 7-day measurement") dar kartta taşmasın */
+.bp-program .btn, .rhythm-form__actions .btn, .rhythm-entry__go { max-width: 100%; }
+.bp-program .btn { white-space: normal; text-align: center; }

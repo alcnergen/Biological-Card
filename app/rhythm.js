@@ -225,17 +225,22 @@
       <p class="rhythm-urgent" id="symptom-urgent" hidden>${icon("alert")}<span>Şu an bayıldıysan, bayılacak gibiysen ya da göğüs ağrın varsa önce <strong>112</strong>'yi ara.</span></p>
       <div class="rhythm-form__actions"><button class="btn btn--ghost" type="button" data-symptom-cancel>Vazgeç</button><button class="btn btn--primary" type="submit">Kaydet</button></div>
     </form>`;
-    const list = r.symptoms.map((s) => `<li class="symptom symptom--${esc(s.match)}">
+    const item = (s) => `<li class="symptom symptom--${esc(s.match)}">
       <div class="symptom__main">
         <strong>${esc(s.label)}</strong>
-        <span>${esc(fmtDateTime(s.at))}${s.ecg ? ` · ${esc(T("EKG kaydı var"))}` : ""}${s.note ? ` · ${esc(s.note)}` : ""}</span>
+        <span>${esc(fmtDateTime(s.at))}${s.ecg ? ` · ${esc(T("EKG kaydı var"))}` : ""}</span>
+        ${s.note ? `<span class="symptom__note" title="${esc(s.note)}">${esc(s.note)}</span>` : ""}
       </div>
       <div class="symptom__hr">
         <strong>${s.hr.min != null ? `${nf(s.hr.min)}<small>bpm</small>` : "—"}</strong>
         <span>${esc(T(MATCH[s.match]))}</span>
       </div>
       <button class="icon-btn" type="button" data-del-symptom="${esc(s.id)}" aria-label="Bu belirtiyi sil">${icon("trash")}</button>
-    </li>`).join("");
+    </li>`;
+    // En yeni 10 kayıt görünür; kalanı (en çok 100) açılır listede, tamamı kardiyolog raporunda
+    const first = r.symptoms.slice(0, 10).map(item).join("");
+    const rest = r.symptoms.slice(10, 110);
+    const list = first + (rest.length ? `</ul><details class="bp-more"><summary>${esc(T("Önceki kayıtlar ({n})", { n: r.symptoms.length - 10 }))}</summary><ul class="symptoms">${rest.map(item).join("")}</ul>${r.symptoms.length > 110 ? `<p class="muted-note">${esc(T("En yeni 110 kayıt gösteriliyor; tamamı kardiyolog raporunda."))}</p>` : ""}</details><ul class="symptoms">` : "");
     return `<section class="care-section" id="symptoms">
       <div class="section-head"><h2>Belirti günlüğü</h2><button class="btn btn--primary btn--sm" type="button" data-symptom-new>${icon("plus")}Belirti kaydet</button></div>
       <p class="rhythm-lead">Kılavuzlarda tedavi kararını belirleyen şey, belirtinin düşük nabızla aynı anda olmasıdır. Belirti olduğunda kaydet; o saatteki nabzın otomatik eşleşir. Mümkünse saatinde EKG kaydı da al.</p>
@@ -268,12 +273,12 @@
           <legend class="label">Kullandığın, nabzı yavaşlatabilen ilaçlar</legend>
           <div class="med-list">${r.catalog.meds.map((m) => `<label class="check"><input type="checkbox" name="med" value="${esc(m.key)}"${st.meds.includes(m.key) ? " checked" : ""}> ${esc(m.label)}</label>`).join("")}</div>
         </fieldset>
-        <div class="field"><label for="other-meds">Diğer ilaçlar (isteğe bağlı)</label><input class="input" id="other-meds" maxlength="300" value="${esc(st.otherMeds)}"></div>
+        <div class="field"><label for="other-meds">Diğer ilaçlar (isteğe bağlı)</label><textarea class="input" id="other-meds" maxlength="300" rows="2">${esc(st.otherMeds)}</textarea></div>
         <div class="rhythm-form__row">
           <div class="field"><label for="awake-low">Uyanıkken nabız sınırı (bpm)</label><input class="input" type="number" id="awake-low" min="25" max="60" step="1" value="${st.awakeLow}"><small>Varsayılan 40. Kardiyoloğun başka bir sınır söylediyse onu yaz.</small></div>
           <label class="check"><input type="checkbox" id="doctor-set"${st.doctorSet ? " checked" : ""}> Bu sınırı hekimim belirledi</label>
         </div>
-        <div class="field"><label for="doctor-note">Hekimimin önerisi (isteğe bağlı)</label><input class="input" id="doctor-note" maxlength="500" value="${esc(st.doctorNote)}" placeholder="Ör. baş dönmesiyle birlikte 40'ın altındaysa ara"></div>
+        <div class="field"><label for="doctor-note">Hekimimin önerisi (isteğe bağlı)</label><textarea class="input" id="doctor-note" maxlength="500" rows="3" placeholder="Ör. baş dönmesiyle birlikte 40'ın altındaysa ara">${esc(st.doctorNote)}</textarea></div>
         <p class="muted-note">Bu bilgiler yalnızca senin hesabında ve kardiyolog raporunda görünür. İlacının dozunu kendin değiştirme.</p>
         <div class="rhythm-form__actions"><button class="btn btn--primary" type="submit">Kaydet</button></div>
       </form>

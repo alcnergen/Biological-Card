@@ -62,6 +62,10 @@ test("Yakın zamandaki bayılma ve göğüs ağrısı acil; eski bayılma değil
   assert.equal(recent.alerts[0].id, "urgent-syncope");
   const chest = rhythmReport(makeDs(), { symptoms: [symptom("chestPain", "2026-10-26T11:00:00+03:00")] }, { now: NOW, tz: TZ });
   assert.equal(chest.level, "urgent");
+  // Aynı haftada birden çok bayılma tek uyarıda sayılır
+  const many = rhythmReport(makeDs(), { symptoms: ["2026-10-25T09:00:00+03:00", "2026-10-23T09:00:00+03:00", "2026-10-21T09:00:00+03:00"].map((at) => symptom("syncope", at)) }, { now: NOW, tz: TZ });
+  assert.equal(many.alerts.filter((a) => a.id === "urgent-syncope").length, 1);
+  assert.match(many.alerts[0].detail, /3 kez/);
   const old = rhythmReport(makeDs(), { symptoms: [symptom("syncope", "2026-09-20T09:00:00+03:00")] }, { now: NOW, tz: TZ });
   assert.notEqual(old.level, "urgent");
 });

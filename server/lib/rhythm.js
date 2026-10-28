@@ -220,14 +220,19 @@ function rhythmReport(ds, store = {}, { now = new Date(), tz = "Europe/Istanbul"
   const add = (a) => alerts.push(a);
   const fmtDate = (iso) => new Date(iso).toLocaleDateString(lang === "en" ? "en-US" : "tr-TR", { day: "numeric", month: "long", timeZone: tz });
 
-  // 1) Acil: yakın zamanda bayılma ya da göğüs ağrısı
-  for (const s of symptoms) {
-    const meta = SYMPTOMS[s.type];
-    if (!meta.urgentDays || now - new Date(s.at) > meta.urgentDays * 86400000) continue;
+  // 1) Acil: yakın zamanda bayılma ya da göğüs ağrısı (tür başına tek uyarı; birden çok kayıt sayıyla gösterilir)
+  for (const type of Object.keys(SYMPTOMS).filter((k) => SYMPTOMS[k].urgentDays)) {
+    const recentOfType = symptoms.filter((s) => s.type === type && now - new Date(s.at) <= SYMPTOMS[type].urgentDays * 86400000);
+    if (!recentOfType.length) continue;
+    const s = recentOfType[0];
+    const n = recentOfType.length;
     add({
       id: `urgent-${s.type}`, level: "urgent",
       title: s.type === "syncope" ? L("Yakın zamanda bayılma", "Recent fainting") : L("Göğüs ağrısı kaydettin", "You logged chest pain"),
-      detail: L(`${fmtDate(s.at)} tarihinde "${s.label}" kaydettin.`, `You logged "${s.label}" on ${fmtDate(s.at)}.`),
+      detail: n === 1
+        ? L(`${fmtDate(s.at)} tarihinde "${s.label}" kaydettin.`, `You logged "${s.label}" on ${fmtDate(s.at)}.`)
+        : L(`Son ${SYMPTOMS[type].urgentDays === 1 ? "24 saatte" : `${SYMPTOMS[type].urgentDays} günde`} ${n} kez "${s.label}" kaydettin; sonuncusu ${fmtDate(s.at)}.`,
+          `You logged "${s.label}" ${n} times in the last ${SYMPTOMS[type].urgentDays === 1 ? "24 hours" : `${SYMPTOMS[type].urgentDays} days`}; the latest on ${fmtDate(s.at)}.`),
       action: s.type === "syncope"
         ? L("Bradikardisi olan birinde bayılma, kılavuzlara göre hemen değerlendirilmesi gereken bir belirtidir. Bugün acil servise başvur; yeniden bayılırsan ya da bayılma hissi sürüyorsa 112'yi ara.",
           "In someone with bradycardia, fainting needs prompt evaluation according to the guidelines. Go to an emergency department today; if you faint again or still feel faint, call your local emergency number.")

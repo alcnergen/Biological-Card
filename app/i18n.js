@@ -21,7 +21,10 @@
     return { re, names, dst, literal: src.replace(/\{\w+\}/g, "").length };
   }).sort((a, b) => b.literal - a.literal); // en özgül kalıp önce denenir
 
-  const fill = (s, params) => s.replace(/\{(\w+)\}/g, (_, k) => (params && params[k] != null ? params[k] : `{${k}}`));
+  // {n} yer tutucu; çeviride {n|tekil|çoğul} sayıya göre seçilir ("1 reading", "2 readings")
+  const fill = (s, params) => s
+    .replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (_, k, one, other) => (params && Number(String(params[k]).replace(/[^\d.-]/g, "")) === 1 ? one : other))
+    .replace(/\{(\w+)\}/g, (_, k) => (params && params[k] != null ? params[k] : `{${k}}`));
 
   /** Tek bir metni çevir (baştaki/sondaki boşluklar korunur) */
   function translateText(text) {

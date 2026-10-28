@@ -1,6 +1,6 @@
 // Biyokart service worker: uygulama kabuğunu önbelleğe alır, çevrimdışıyken
 // son görülen sayfaları açar. API yanıtları asla önbelleğe alınmaz.
-const VERSION = "biyokart-v6";
+const VERSION = "biyokart-v7";
 const SHELL = [
   "/giris", "/panel", "/saat",
   "/app/app.css", "/app/i18n.js", "/app/i18n-en.js", "/app/ask.js", "/app/rhythm.js", "/app/bp.js", "/app/panel.js", "/app/care.js", "/app/giris.js", "/app/saat.js",

@@ -88,11 +88,11 @@
     }
     const cell = (n) => `<span class="bp-cell${n >= 2 ? " bp-cell--done" : n === 1 ? " bp-cell--half" : ""}" aria-label="${esc(T("{n} ölçüm", { n }))}">${n >= 2 ? icon("check") : n}</span>`;
     const grid = `<div class="bp-grid" role="table" aria-label="${esc(T("Gün gün ölçümler"))}">
-      <div class="bp-grid__row bp-grid__row--head" role="row"><span role="columnheader"></span>${p.grid.map((g) => `<span role="columnheader" class="${g.date === todayKey() ? "is-today" : ""}${g.day === 1 ? " is-skipped" : ""}">${esc(fmtWeekday(g.date))}<small>${esc(fmtDay(g.date))}</small></span>`).join("")}</div>
+      <div class="bp-grid__row bp-grid__row--head" role="row"><span role="columnheader"></span>${p.grid.map((g) => `<span role="columnheader" class="${g.date === todayKey() ? "is-today" : ""}${g.day === 1 ? " is-skipped" : ""}">${esc(fmtWeekday(g.date))}<small>${esc(new Date(`${g.date}T12:00:00Z`).getUTCDate())}</small></span>`).join("")}</div>
       <div class="bp-grid__row" role="row"><span role="rowheader">Sabah</span>${p.grid.map((g) => cell(g.morning)).join("")}</div>
       <div class="bp-grid__row" role="row"><span role="rowheader">Akşam</span>${p.grid.map((g) => cell(g.evening)).join("")}</div>
-      <p class="muted-note">İlk günün ölçümleri ortalamaya katılmaz. Her oturumda iki ölçüm yapınca kutu yeşile döner.</p>
-    </div>`;
+    </div>
+    <p class="muted-note">İlk günün ölçümleri ortalamaya katılmaz. Her oturumda iki ölçüm yapınca kutu yeşile döner.</p>`;
     const res = p.result
       ? `<div class="bp-result bp-result--${esc(p.result.class)}">
           <strong>${p.result.sys}/${p.result.dia}<small>mmHg</small></strong>

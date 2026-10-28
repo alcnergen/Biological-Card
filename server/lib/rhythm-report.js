@@ -5,6 +5,8 @@
 
 const { pick } = require("./i18n");
 
+// Rapor yazdırılabilir kalsın: en yeni belirtiler (tamamı panelde)
+const SYMPTOM_ROWS = 100;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function chart(series, threshold, symptoms, L) {
@@ -116,7 +118,7 @@ function rhythmReportHtml(r, { name, lang = "tr", tz = "Europe/Istanbul", labs =
   ${r.months.length ? `<table><thead><tr><th>${esc(L("30 günlük dönem sonu", "30-day period ending"))}</th><th>${esc(L("Dinlenik nabız ortancası", "Median resting HR"))}</th></tr></thead><tbody>${r.months.map((m) => `<tr><td>${esc(m.end)}</td><td>${m.rhr}</td></tr>`).join("")}</tbody></table>` : ""}
 
   <h2>${esc(L("Belirti günlüğü ve o saatteki nabız", "Symptom diary and heart rate at that hour"))}</h2>
-  ${r.symptoms.length ? `<table><thead><tr><th>${esc(L("Zaman", "Time"))}</th><th>${esc(L("Belirti", "Symptom"))}</th><th>${esc(L("O saatte en düşük", "Lowest that hour"))}</th><th>${esc(L("Saat ortalaması", "Hour average"))}</th><th>${esc(L("EKG", "ECG"))}</th><th>${esc(L("Not", "Note"))}</th></tr></thead><tbody>${r.symptoms.map((x) => `<tr><td>${esc(dt(x.at))}</td><td>${esc(x.label)}</td><td class="${x.match === "low" ? "low" : ""}">${x.hr.min != null ? `${x.hr.min}${x.hr.approximate ? "*" : ""} · ${esc(matchText[x.match])}` : esc(matchText.nodata)}</td><td>${x.hr.avg ?? "—"}</td><td>${x.ecg ? "✓" : ""}</td><td>${esc(x.note)}</td></tr>`).join("")}</tbody></table>${r.symptoms.some((x) => x.hr.approximate) ? `<p class="legend">* ${esc(L("O saatte veri yoktu; komşu saatin değeri.", "No data that hour; value from the neighbouring hour."))}</p>` : ""}` : `<p>${esc(L("Belirti kaydı yok.", "No symptoms logged."))}</p>`}
+  ${r.symptoms.length ? `<table><thead><tr><th>${esc(L("Zaman", "Time"))}</th><th>${esc(L("Belirti", "Symptom"))}</th><th>${esc(L("O saatte en düşük", "Lowest that hour"))}</th><th>${esc(L("Saat ortalaması", "Hour average"))}</th><th>${esc(L("EKG", "ECG"))}</th><th>${esc(L("Not", "Note"))}</th></tr></thead><tbody>${r.symptoms.slice(0, SYMPTOM_ROWS).map((x) => `<tr><td>${esc(dt(x.at))}</td><td>${esc(x.label)}</td><td class="${x.match === "low" ? "low" : ""}">${x.hr.min != null ? `${x.hr.min}${x.hr.approximate ? "*" : ""} · ${esc(matchText[x.match])}` : esc(matchText.nodata)}</td><td>${x.hr.avg ?? "—"}</td><td>${x.ecg ? "✓" : ""}</td><td>${esc(x.note)}</td></tr>`).join("")}</tbody></table>${r.symptoms.length > SYMPTOM_ROWS ? `<p class="legend">${esc(L(`En yeni ${SYMPTOM_ROWS} kayıt gösteriliyor; toplam ${r.symptoms.length}.`, `Showing the latest ${SYMPTOM_ROWS} entries of ${r.symptoms.length}.`))}</p>` : ""}${r.symptoms.slice(0, SYMPTOM_ROWS).some((x) => x.hr.approximate) ? `<p class="legend">* ${esc(L("O saatte veri yoktu; komşu saatin değeri.", "No data that hour; value from the neighbouring hour."))}</p>` : ""}` : `<p>${esc(L("Belirti kaydı yok.", "No symptoms logged."))}</p>`}
 
   <h2>${esc(L("Değerlendirme", "Assessment"))}</h2>
   ${r.alerts.length ? r.alerts.map((a) => `<div class="alert"><span class="lvl lvl--${a.level}">${esc(levelText[a.level])}</span> <b>${esc(a.title)}</b><p>${esc(a.detail)}</p></div>`).join("") : `<p>${esc(L("Kılavuz ölçütlerine göre dikkat gerektiren bir bulgu yok.", "No findings needing attention by guideline criteria."))}</p>`}
