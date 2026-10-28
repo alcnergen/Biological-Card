@@ -96,6 +96,12 @@ class HealthStore {
       if (d.sleep) cur.sleep = d.sleep;
       if (d.hours) cur.hours = d.hours;
       if (d.hrLows) cur.hrLows = d.hrLows;
+      // Tansiyon ölçümleri kaynaklar arasında birleşir (aynı dakika tek sayılır)
+      if (d.bpReadings) {
+        const byMin = new Map((cur.bpReadings || []).map((r) => [r[0], r]));
+        for (const r of d.bpReadings) byMin.set(r[0], r);
+        cur.bpReadings = [...byMin.values()].sort((a, b) => a[0] - b[0]);
+      }
       if (d.events) {
         cur.events = { ...(cur.events || {}) };
         for (const [k, n] of Object.entries(d.events)) cur.events[k] = Math.max(cur.events[k] || 0, n);
@@ -144,6 +150,19 @@ class HealthStore {
     h.rhythm = { settings: rhythm.settings || {}, symptoms: (rhythm.symptoms || []).slice(-500) };
     this.persist(userId);
     return h.rhythm;
+  }
+
+  // --- Tansiyon (elle ölçümler, 7 günlük program, ortostatik testler) ----------------------
+  bp(userId) {
+    const h = this.load(userId);
+    return h.bp || { readings: [], program: null, programs: [], ortho: [] };
+  }
+
+  saveBp(userId, bp) {
+    const h = this.load(userId);
+    h.bp = { readings: (bp.readings || []).slice(-1000), program: bp.program || null, programs: (bp.programs || []).slice(-20), ortho: (bp.ortho || []).slice(-50) };
+    this.persist(userId);
+    return h.bp;
   }
 
   // --- Kan testleri ---------------------------------------------------------------------

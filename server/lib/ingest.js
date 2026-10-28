@@ -31,8 +31,10 @@ const APPLE_TYPES = {
   HKCategoryTypeIdentifierIrregularHeartRhythmEvent: "afib",
   HKCategoryTypeIdentifierLowHeartRateEvent: "lowHr",
   HKCategoryTypeIdentifierHighHeartRateEvent: "highHr",
+  // Apple Watch tansiyon bildirimi (watchOS 26, Series 9+): değer taşımaz, yalnızca "örüntü görüldü"
+  HKCategoryTypeIdentifierHypertensionEvent: "htn",
 };
-const EVENT_METRICS = ["afib", "lowHr", "highHr"];
+const EVENT_METRICS = ["afib", "lowHr", "highHr", "htn"];
 const AVG_METRICS = ["rhr", "hrv", "vo2", "hr", "spo2", "resp", "sbp", "dbp"];
 
 const SLEEP_STAGES = {
@@ -66,6 +68,8 @@ const COLUMN_ALIASES = {
   afib: ["afib_events", "irregular_rhythm_events", "afib"],
   lowHr: ["low_hr_events", "low_heart_rate_events"],
   highHr: ["high_hr_events", "high_heart_rate_events"],
+  htn: ["hypertension_events", "hypertension_notifications"],
+  bpReadings: ["bp_readings", "bpreadings", "blood_pressure_readings", "tansiyon_olcumleri"],
   hours: ["hours", "hourly", "saatlik"],
   wake: ["wake", "wake_time", "uyanis", "uyanış"],
   bed: ["bed", "bed_time", "sleep_start", "yatis", "yatış"],
@@ -129,7 +133,7 @@ class Collector {
   day(date) {
     let d = this.days.get(date);
     if (!d) {
-      d = { avg: {}, hrMin: null, mins: {}, counts: {}, sums: { steps: new Map(), energy: new Map() }, sleep: new Map(), hours: new Map(), wake: null, bed: null };
+      d = { avg: {}, hrMin: null, mins: {}, counts: {}, sums: { steps: new Map(), energy: new Map() }, sleep: new Map(), hours: new Map(), bp: new Map(), wake: null, bed: null };
       this.days.set(date, d);
     }
     return d;
@@ -186,6 +190,15 @@ class Collector {
       if (h.min == null || value < h.min) h.min = value;
       if (metric === "hr") { h.hr[0] += value; h.hr[1] += 1; }
     } else h[metric].set(source, (h[metric].get(source) || 0) + value);
+  }
+
+  /** Tek tansiyon ölçümü (günün dakikasıyla); büyük ve küçük tansiyon ayrı kayıtlar olarak da gelebilir */
+  addBpPart(date, minute, part, value) {
+    if (minute == null || !Number.isFinite(value)) return;
+    const d = this.day(date);
+    const r = d.bp.get(minute) || { sys: null, dia: null, pulse: null };
+    r[part] = value;
+    d.bp.set(minute, r);
   }
 
   /** Uykudan uyanış ve yatış saati (uyanılan günün gece yarısına göre dakika; yatış önceki akşamsa negatif) */
@@ -252,6 +265,21 @@ class Collector {
         used = true;
       }
     }
+    if (Array.isArray(row.bpReadings)) {
+      const hasAvg = toNumber(row.sbp) != null;
+      for (const r of row.bpReadings.slice(0, 50)) {
+        const minute = toMinuteOfDay(r && (r.time ?? r.t));
+        const sys = toNumber(r && (r.sys ?? r.systolic));
+        const dia = toNumber(r && (r.dia ?? r.diastolic));
+        if (minute == null || minute < 0 || sys == null || dia == null || sys < 50 || sys > 300 || dia < 25 || dia > 200) continue;
+        this.addBpPart(date, minute, "sys", sys);
+        this.addBpPart(date, minute, "dia", dia);
+        const pulse = toNumber(r.pulse ?? r.hr);
+        if (pulse != null && pulse > 20 && pulse < 250) this.addBpPart(date, minute, "pulse", pulse);
+        if (!hasAvg) { this.addAvg("sbp", date, sys); this.addAvg("dbp", date, dia); }
+        used = true;
+      }
+    }
     const wake = toMinuteOfDay(row.wake);
     const bed = toMinuteOfDay(row.bed);
     if (wake != null || bed != null) this.noteSleepWindow(date, bed != null && wake != null && bed > wake ? bed - 1440 : bed, wake);
@@ -281,6 +309,9 @@ class Collector {
         const total = asleep || s.inBed;
         if (!sleep || total > sleep.total) sleep = { deep: s.deep, rem: s.rem, core: s.core || (asleep ? 0 : s.inBed), awake: s.awake, total, staged: s.deep + s.rem > 0 };
       }
+      // Tek tek tansiyon ölçümleri: [günün dakikası, büyük, küçük, nabız]
+      const bpReadings = [...d.bp.entries()].filter(([, r]) => r.sys != null && r.dia != null)
+        .sort((a, b) => a[0] - b[0]).map(([m, r]) => [m, Math.round(r.sys), Math.round(r.dia), r.pulse != null ? Math.round(r.pulse) : null]);
       return {
         date,
         hr: avg("hr"),
@@ -300,6 +331,7 @@ class Collector {
         sleep: sleep && sleep.total > 0 ? { ...sleep, wake: d.wake, bed: d.bed } : null,
         ...(hours ? { hours } : {}),
         ...(hrLows.length ? { hrLows } : {}),
+        ...(bpReadings.length ? { bpReadings } : {}),
       };
     });
     const sourceName = [...this.sources.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || sourceFallback;
@@ -354,6 +386,7 @@ function handleAppleTag(col, tag, attrText) {
       spreadOverHours(col, metric, a.startDate, a.endDate, date, value, source);
     } else col.addAvg(metric, date, value);
     if (metric === "hr") col.addHour(date, localHour(a.startDate), "hr", value);
+    if (metric === "sbp" || metric === "dbp") col.addBpPart(date, localMinute(a.startDate), metric === "sbp" ? "sys" : "dia", value);
   }
   col.count(date);
   col.countSource(source);
@@ -543,6 +576,7 @@ function parseHealthAutoExport(col, metrics) {
           if (sys == null && dia == null) continue;
           if (sys != null) col.addAvg("sbp", date, sys);
           if (dia != null) col.addAvg("dbp", date, dia);
+          if (sys != null && dia != null) { col.addBpPart(date, localMinute(p.date), "sys", sys); col.addBpPart(date, localMinute(p.date), "dia", dia); }
         } else if (key === "hr") {
           const avg = toNumber(p.Avg ?? p.avg ?? p.qty);
           if (avg == null) continue;

@@ -22,6 +22,9 @@ const { LabReader } = require("./lib/labreader");
 const { energyBank } = require("./lib/energy");
 const { rhythmReport, newSymptom, cleanSettings, settingsOf } = require("./lib/rhythm");
 const { rhythmReportHtml } = require("./lib/rhythm-report");
+const { bpReport, newReading, newOrthostatic } = require("./lib/bp");
+const { bpReportHtml } = require("./lib/bp-report");
+const { localParts } = require("./lib/i18n");
 const { AskBiyokart } = require("./lib/ask");
 const { publicGlossary } = require("./lib/glossary");
 const { t, normalizeLang, fromAcceptLanguage, validTimeZone, DEFAULT_LANG } = require("./lib/i18n");
@@ -325,6 +328,31 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
   const energyFor = (user, lang, days = health.combined(user.id).days) => energyBank(days, { tz: user.tz || "Europe/Istanbul", lang });
   // Ritim takibi: belirti günlüğü ve ayarlarla birlikte, kullanıcının saat diliminde
   const rhythmFor = (user, lang, ds = health.combined(user.id)) => rhythmReport(ds, health.rhythm(user.id), { tz: user.tz || "Europe/Istanbul", lang });
+  // Tansiyon: cihaz ve elle ölçümler, 7 günlük program, ortostatik test; ritim günlüğündeki baş dönmeleri de kullanılır
+  const ageOf = (ds) => {
+    if (ds.profile?.age) return Number(ds.profile.age);
+    if (ds.profile?.birthDate) return Math.floor((Date.now() - Date.parse(ds.profile.birthDate)) / (365.25 * 86400000));
+    return null;
+  };
+  const bpFor = (user, lang, ds = health.combined(user.id)) => bpReport(ds, health.bp(user.id), {
+    tz: user.tz || "Europe/Istanbul", lang, symptoms: health.rhythm(user.id).symptoms, age: ageOf(ds),
+  });
+  // Özet ekranlarında tansiyon kartı: program, son ölçüm ve en önemli uyarı
+  const bpBrief = (user, lang, ds) => {
+    const r = bpFor(user, lang, ds);
+    const p = r.program;
+    return {
+      level: r.level, status: r.status,
+      top: r.alerts[0] ? { title: r.alerts[0].title, level: r.alerts[0].level } : null,
+      last: r.last ? { sys: r.last.sys, dia: r.last.dia, date: r.last.date } : null,
+      program: p ? {
+        day: p.day, days: p.days, complete: p.complete, startDate: p.startDate, endDate: p.endDate,
+        today: p.grid.find((g) => g.date === localParts(new Date(), user.tz || "Europe/Istanbul").date) || null,
+        result: p.result,
+      } : null,
+      htnEvents: r.htnEvents,
+    };
+  };
   // Özet ekranlarında ritim kartı: kullanıcı modülü kullanıyorsa ya da dikkat gerektiren bir şey varsa
   const rhythmBrief = (user, lang, ds) => {
     const stored = health.rhythm(user.id);
@@ -360,6 +388,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       findings: a.findings,
       energy,
       rhythm: rhythmBrief(user, lang, ds),
+      bp: bpBrief(user, lang, ds),
       series: a.series,
       insights: a.insights,
       sources: localizedSources(lang),
@@ -517,7 +546,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       const t = crypto.randomBytes(24).toString("base64url");
       // İsteğe bağlı hedef sekme (uygulamadaki "Kan tahlili ekle", "Beslenme koçu" gibi kısayollar)
       const body = await readJson(req).catch(() => ({}));
-      const to = ["saglik", "tahlil", "sor", "beslenme", "kartlar", "cihazlar", "ritim"].includes(body.to) ? body.to : null;
+      const to = ["saglik", "tahlil", "sor", "beslenme", "kartlar", "cihazlar", "ritim", "tansiyon"].includes(body.to) ? body.to : null;
       magicLinks.set(t, { userId: user.id, to, expires: Date.now() + 5 * 60 * 1000 });
       return send(res, 201, { url: `${originOf(req)}/giris/tek?t=${t}` });
     }
@@ -541,7 +570,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
     }
 
     // Uygulama içindeki "Bugün" ve "Kartlar" ekranları: panelin uçları cihaz anahtarıyla kullanılır
-    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs|labs|experts|appointments|nutrition|billing|ask|glossary|rhythm)(\/.*)?)$/);
+    const shared = p.match(/^\/api\/device\/((summary|dashboard|cards|jobs|labs|experts|appointments|nutrition|billing|ask|glossary|rhythm|bp)(\/.*)?)$/);
     if (shared) {
       const inner = new URL(url);
       inner.pathname = `/api/${shared[1]}`;
@@ -688,6 +717,65 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
       }
     }
 
+    // --- Tansiyon: herkese açık, Pro gerekmez ---
+    if (parts[0] === "bp") {
+      if (m === "GET" && !parts[1]) return send(res, 200, bpFor(user, res.lang));
+      if (m === "GET" && parts[1] === "report") {
+        const html = bpReportHtml(bpFor(user, res.lang), { name: user.name, lang: res.lang, tz: user.tz || "Europe/Istanbul" });
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" });
+        return res.end(html);
+      }
+      const stored = health.bp(user.id);
+      const tz = user.tz || "Europe/Istanbul";
+      if (m === "POST" && parts[1] === "readings") {
+        const reading = newReading(await readJson(req));
+        stored.readings = [...stored.readings, reading];
+        health.saveBp(user.id, stored);
+        return send(res, 201, { reading, report: bpFor(user, res.lang) });
+      }
+      if (m === "DELETE" && parts[1] === "readings" && parts[2]) {
+        const before = stored.readings.length;
+        stored.readings = stored.readings.filter((r) => r.id !== parts[2]);
+        if (stored.readings.length === before) return fail(res, 404, "Ölçüm bulunamadı.");
+        health.saveBp(user.id, stored);
+        return send(res, 200, bpFor(user, res.lang));
+      }
+      if (parts[1] === "program") {
+        // Biten programın sonucu geçmişe alınır
+        const archive = () => {
+          const cur = bpFor(user, res.lang).program;
+          if (cur?.result) stored.programs = [...(stored.programs || []), { startDate: cur.startDate, endDate: cur.endDate, ...cur.result }];
+        };
+        if (m === "POST") {
+          if (stored.program) archive();
+          stored.program = { id: crypto.randomUUID(), startDate: localParts(new Date(), tz).date, startedAt: new Date().toISOString() };
+          health.saveBp(user.id, stored);
+          return send(res, 201, bpFor(user, res.lang));
+        }
+        if (m === "DELETE") {
+          if (!stored.program) return fail(res, 404, "Ölçüm programı yok.");
+          archive();
+          stored.program = null;
+          health.saveBp(user.id, stored);
+          return send(res, 200, bpFor(user, res.lang));
+        }
+      }
+      if (m === "POST" && parts[1] === "orthostatic") {
+        const test = newOrthostatic(await readJson(req));
+        stored.ortho = [...(stored.ortho || []), test];
+        health.saveBp(user.id, stored);
+        const r = bpFor(user, res.lang);
+        return send(res, 201, { test: r.ortho.find((x) => x.id === test.id), report: r });
+      }
+      if (m === "DELETE" && parts[1] === "orthostatic" && parts[2]) {
+        const before = (stored.ortho || []).length;
+        stored.ortho = (stored.ortho || []).filter((x) => x.id !== parts[2]);
+        if (stored.ortho.length === before) return fail(res, 404, "Test bulunamadı.");
+        health.saveBp(user.id, stored);
+        return send(res, 200, bpFor(user, res.lang));
+      }
+    }
+
     // --- Ritim takibi (bradikardi): herkese açık, Pro gerekmez ---
     if (parts[0] === "rhythm") {
       if (m === "GET" && !parts[1]) return send(res, 200, rhythmFor(user, res.lang));
@@ -797,6 +885,7 @@ function createServer({ dataDir = path.join(ROOT, "data"), pace = 1, anthropic =
           findings: tools.findings,
           energy: () => energyFor(user, res.lang),
           rhythm: () => rhythmFor(user, res.lang),
+          bp: () => bpFor(user, res.lang),
         };
         try {
           return send(res, 200, await ask.chat(user.id, { conversationId: body.conversationId || null, text: body.text, lang: res.lang }, ctx));

@@ -120,6 +120,7 @@ Nasıl çalışırsın:
 - Sayı verirken birimini ve hangi dönemin ortalaması olduğunu söyle. Kişinin kendi geçmişiyle karşılaştır; HRV gibi kişiye özel ölçülerde başkalarıyla kıyaslama yapma.
 - Uyku değerlendirmesi istendiğinde evaluate_sleep aracını çağır ve şu başlıklarla değerlendir: süre, düzen (yatış/uyanış saatlerinin oynaması ve hafta sonu kayması), verimlilik, evreler (saatlerin evre tahmininin sınırlı olduğunu belirterek), uykunun toparlanmaya etkisi (HRV ve dinlenik nabız). En güçlü yanı ve en çok fayda getirecek 2-3 somut adımı yaz. Hedefleri araçtaki kılavuz değerlerine dayandır.
 - Düşük nabız, bradikardi, ritim, baş dönmesi ya da bayılma hissi sorulduğunda get_rhythm_report aracını çağır. Kılavuzlarda belirleyici olanın belirtinin düşük nabızla aynı anda olması olduğunu, saatin duraklamaları ölçemediğini ve aracın uyarılarını aynı şiddetle aktar; kendi başına daha hafif ya da daha ağır bir yorum yapma.
+- Tansiyon sorulduğunda get_blood_pressure aracını çağır. Saatin tansiyon ölçmediğini, Apple Watch bildiriminin bir ölçüm olmadığını açıkça söyle; saat verisinden asla tansiyon değeri tahmin etme. Doğrulama için 7 günlük ev ölçümünü öner.
 - Bilgiyi kısa paragraflar ve maddelerle ver; gereksiz uzatma. Kaynak verdiğinde araçtaki kısa kaynak adını kullan.
 - Veri yoksa ya da yetersizse bunu açıkça söyle ve nasıl toplanacağını anlat (saati uykuda takmak, açık havada tempolu yürüyüşle VO2 maks ölçümü vb.).
 
@@ -188,6 +189,12 @@ const TOOLS = [
     strict: true,
   },
   {
+    name: "get_blood_pressure",
+    description: "Tansiyon: manşetli aletle yapılan ölçümler (cihazdan ve elle), 7 günlük ev ölçümü programının durumu ve ortalaması (ESC 2024 ev eşikleri), ortostatik testler, Apple Watch tansiyon bildirimleri, uyarılar ve ölçüm gerekçeleri. Saat tansiyon ölçmez; bu araç tahmini değer üretmez.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+    strict: true,
+  },
+  {
     name: "get_lab_results",
     description: "Kullanıcının kan tahlili sonuçları: her testin en güncel değeri, birimi, referans aralığı, yüksek/düşük/normal durumu ve tarihi.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
@@ -234,6 +241,11 @@ class AskBiyokart extends ChatAgent {
         if (!ctx.rhythm) return { empty: true };
         const { series, catalog, ...r } = ctx.rhythm();
         return { ...r, symptoms: r.symptoms.slice(0, 20) };
+      }
+      case "get_blood_pressure": {
+        if (!ctx.bp) return { empty: true };
+        const { series, ...r } = ctx.bp();
+        return { ...r, readings: r.readings.slice(0, 30) };
       }
       case "get_lab_results": return ctx.labs();
       case "get_clinical_findings": return ctx.findings();

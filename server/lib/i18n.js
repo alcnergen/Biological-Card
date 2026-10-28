@@ -42,6 +42,20 @@ function localParts(date, tz = "Europe/Istanbul") {
 
 // --- Sunucu mesajları (hatalar ve uyarılar) ---------------------------------------------------
 const EN = {
+  // Tansiyon
+  "Büyük tansiyon 50 ile 300 arasında olmalı.": "Systolic pressure must be between 50 and 300.",
+  "Küçük tansiyon 25 ile 200 arasında olmalı.": "Diastolic pressure must be between 25 and 200.",
+  "Küçük tansiyon büyük tansiyondan düşük olmalı.": "Diastolic pressure must be lower than systolic.",
+  "Nabız 20 ile 250 arasında olmalı.": "Pulse must be between 20 and 250.",
+  "Ölçüm zamanı gelecekte olamaz.": "The reading time can't be in the future.",
+  "Ölçüm zamanı en fazla iki yıl önce olabilir.": "The reading time can be at most two years ago.",
+  "{label} ölçümünü gir.": "Enter the {label} reading.",
+  "Yatarken": "lying down",
+  "Ayakta 1. dakika": "standing, 1 minute",
+  "Ayakta 3. dakika": "standing, 3 minutes",
+  "Ölçüm bulunamadı.": "Reading not found.",
+  "Test bulunamadı.": "Test not found.",
+  "Ölçüm programı yok.": "No measurement program.",
   // Ritim takibi
   "Uyanıkken nabız sınırı 25 ile 60 arasında olmalı.": "The awake heart rate limit must be between 25 and 60.",
   "Geçersiz ilaç listesi.": "Invalid medication list.",
