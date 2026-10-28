@@ -60,7 +60,7 @@
       </div>${labsSectionHtml()}`;
       return;
     }
-    body.innerHTML = [bioHeroHtml(s), factorsHtml(s), findingsHtml(s), rhythmEntryHtml(s), trendsHtml(s), labsSectionHtml(), sourcesHtml(s)].join("");
+    body.innerHTML = [bioHeroHtml(s), factorsHtml(s), findingsHtml(s), rhythmEntryHtml(s), bpEntryHtml(s), trendsHtml(s), labsSectionHtml(), sourcesHtml(s)].join("");
     wireCharts(body);
   }
 
@@ -139,6 +139,7 @@
           <p class="finding__meaning">${esc(f.meaning)}</p>
           <ul>${f.actions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
           ${f.id === "bradycardia" ? `<button class="btn btn--ghost btn--sm" type="button" data-rhythm-open>${icon("pulse")}Ritim takibini aç</button>` : ""}
+          ${["hypertension", "bp-elevated", "bp-crisis"].includes(f.id) ? `<button class="btn btn--ghost btn--sm" type="button" data-bp-open>${icon("heart")}7 günlük ev ölçümünü aç</button>` : ""}
           <p class="finding__source">Kaynak: ${esc(f.source)}</p>
         </div>
       </details>`;
@@ -164,6 +165,22 @@
     return `<button class="rhythm-entry rhythm-entry--${esc(r.level)}" type="button" data-rhythm-open>
       <span class="sev sev--${esc(r.level === "ok" ? "info" : r.level)}">${icon(r.level === "ok" ? "check" : sev.icon)}${esc(r.status)}</span>
       <span class="rhythm-entry__text"><strong>Ritim takibi</strong><span>${esc(r.top ? r.top.title : I18N.t("Dinlenik nabız {n} bpm · belirti kaydı {m}", { n: r.rhr30 ?? "—", m: r.symptoms90 }))}</span></span>
+      <span class="rhythm-entry__go">Aç →</span>
+    </button>`;
+  }
+
+  // Tansiyon ekranına giriş: program, son ölçüm ya da ölçüm çağrısı
+  function bpEntryHtml(s) {
+    const b = s.bp;
+    const quiet = !b || (b.level === "ok" && !b.program && !b.last);
+    const text = b?.top ? b.top.title
+      : b?.program ? (b.program.complete ? I18N.t("7 günlük ölçüm tamamlandı") : I18N.t("7 günlük ölçüm · gün {d}/{n}", { d: b.program.day, n: b.program.days }))
+        : b?.last ? I18N.t("Son ölçüm {v} mmHg", { v: `${b.last.sys}/${b.last.dia}` })
+          : I18N.t("Saat tansiyon ölçmez. Manşetli aletle 7 günlük ev ölçümü, ortostatik test ve hekim raporu.");
+    const sev = b && SEVERITY[b.level];
+    return `<button class="rhythm-entry${quiet ? " rhythm-entry--quiet" : ` rhythm-entry--${esc(b.level)}`}" type="button" data-bp-open>
+      ${quiet || !sev ? `<span class="method__icon">${icon("heart")}</span>` : `<span class="sev sev--${esc(b.level)}">${icon(sev.icon)}${esc(b.status)}</span>`}
+      <span class="rhythm-entry__text"><strong>Tansiyon</strong><span>${esc(text)}</span></span>
       <span class="rhythm-entry__go">Aç →</span>
     </button>`;
   }

@@ -546,15 +546,16 @@
   });
 
   // ---------- Sekmeler ----------
-  const VIEWS = ["overview", "health", "nutrition", "cards", "devices", "rhythm"];
-  // Ritim takibi sekme çubuğunda yer almaz; Sağlık'ın alt ekranıdır
-  const TAB_VIEWS = VIEWS.filter((v) => v !== "rhythm");
-  const HASH = { overview: "", health: "#saglik", nutrition: "#beslenme", cards: "#kartlar", devices: "#cihazlar", rhythm: "#ritim" };
+  const VIEWS = ["overview", "health", "nutrition", "cards", "devices", "rhythm", "bp"];
+  // Ritim takibi ve tansiyon sekme çubuğunda yer almaz; Sağlık'ın alt ekranlarıdır
+  const SUB_VIEWS = { rhythm: "health", bp: "health" };
+  const TAB_VIEWS = VIEWS.filter((v) => !SUB_VIEWS[v]);
+  const HASH = { overview: "", health: "#saglik", nutrition: "#beslenme", cards: "#kartlar", devices: "#cihazlar", rhythm: "#ritim", bp: "#tansiyon" };
   function showView(view, { push = true } = {}) {
     state.view = view;
     VIEWS.forEach((v) => { $(`#view-${v}`).hidden = v !== view; });
     $$("[data-view]").forEach((b) => {
-      const on = b.dataset.view === (view === "rhythm" ? "health" : view);
+      const on = b.dataset.view === (SUB_VIEWS[view] || view);
       b.setAttribute("aria-selected", String(on));
       if (b.classList.contains("tab")) b.tabIndex = on ? 0 : -1;
     });
@@ -566,7 +567,7 @@
   $(".tabs").addEventListener("keydown", (e) => {
     const dir = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!dir) return;
-    const i = TAB_VIEWS.indexOf(state.view === "rhythm" ? "health" : state.view);
+    const i = TAB_VIEWS.indexOf(SUB_VIEWS[state.view] || state.view);
     const next = TAB_VIEWS[(i + dir + TAB_VIEWS.length) % TAB_VIEWS.length];
     showView(next);
     $(`#tab-${next}`).focus();
@@ -1124,7 +1125,7 @@
   window.Biyokart = { api, toast, esc, icon, nf, fmtDate, state, showView, renderStats };
 
   // ---------- Başlat ----------
-  const viewFromHash = () => ({ "#saglik": "health", "#tahlil": "health", "#beslenme": "nutrition", "#kartlar": "cards", "#cihazlar": "devices", "#ritim": "rhythm" }[location.hash] || "overview");
+  const viewFromHash = () => ({ "#saglik": "health", "#tahlil": "health", "#beslenme": "nutrition", "#kartlar": "cards", "#cihazlar": "devices", "#ritim": "rhythm", "#tansiyon": "bp" }[location.hash] || "overview");
   showView(viewFromHash(), { push: false });
   window.addEventListener("hashchange", () => {
     if (location.hash === "#yeni") openTool();

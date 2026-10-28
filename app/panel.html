@@ -166,6 +166,22 @@
       <div id="rhythm-body" aria-live="polite"><div class="skeleton" style="height:280px;margin-top:28px"></div></div>
     </section>
 
+    <!-- TANSİYON (Sağlık'ın alt ekranı) -->
+    <section id="view-bp" role="tabpanel" aria-labelledby="tab-health" hidden>
+      <button class="link-btn back-link" type="button" data-view="health">← Sağlık</button>
+      <div class="page-head">
+        <div>
+          <h1>Tansiyon</h1>
+          <p>Saat tansiyon ölçmez. Manşetli aletle 7 günlük ev ölçümü, ortostatik test ve hekim raporu.</p>
+        </div>
+        <div class="page-head__actions">
+          <button class="btn btn--ghost" type="button" data-bp-report><svg><use href="#i-file"/></svg>Hekim raporu</button>
+          <button class="btn btn--primary" type="button" data-bp-new><svg><use href="#i-plus"/></svg>Ölçüm ekle</button>
+        </div>
+      </div>
+      <div id="bp-body" aria-live="polite"><div class="skeleton" style="height:280px;margin-top:28px"></div></div>
+    </section>
+
     <!-- BESLENME (danışan) / DANIŞANLAR (diyetisyen) -->
     <section id="view-nutrition" role="tabpanel" aria-labelledby="tab-nutrition" hidden>
       <div id="nutrition-body"><div class="skeleton" style="height:280px;margin-top:28px"></div></div>
@@ -570,5 +586,6 @@
   <script src="/app/care.js" defer></script>
   <script src="/app/ask.js" defer></script>
   <script src="/app/rhythm.js" defer></script>
+  <script src="/app/bp.js" defer></script>
 </body>
 </html>
