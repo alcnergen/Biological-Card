@@ -46,6 +46,10 @@ RHYTHM TRACKING FOR A LOW HEART RATE
 • Separates sleep from waking hours, tracks low heart rate and irregular rhythm notifications, and lists medications and lab values that can slow the heart.
 • A printable report to take to your cardiologist.
 
+BLOOD PRESSURE
+• Your watch doesn't measure blood pressure, so Biyokart never estimates it. Instead it guides a 7-day home measurement with your cuff device (ESC 2024), with morning and evening reminders, and averages the results.
+• Reads Apple Watch hypertension notifications, offers a guided standing (orthostatic) test for dizziness, and prepares a report for your doctor.
+
 BLOOD TESTS
 • Upload a PDF or a photo of your lab report and AI fills in the values for you to check and confirm.
 
@@ -108,6 +112,10 @@ DÜŞÜK NABIZ İÇİN RİTİM TAKİBİ
 • Uyku ve uyanıklık saatlerini ayırır; düşük nabız ve düzensiz ritim bildirimlerini, nabzı yavaşlatabilen ilaçları ve tahlil değerlerini izler.
 • Kardiyoloğuna götürebileceğin yazdırılabilir rapor.
 
+TANSİYON
+• Saat tansiyon ölçmez; Biyokart da tahmin etmez. Bunun yerine manşetli aletinle 7 günlük ev ölçümünü (ESC 2024) sabah ve akşam hatırlatmalarıyla yönetir ve ortalamasını hesaplar.
+• Apple Watch tansiyon bildirimlerini okur, baş dönmesi için adım adım ayakta tansiyon (ortostatik) testi sunar ve hekimine götürebileceğin bir rapor hazırlar.
+
 KAN TAHLİLLERİ
 • Laboratuvar raporunun PDF'ini ya da fotoğrafını yükle; yapay zekâ değerleri doldurur, sen kontrol edip onaylarsın.
 
@@ -151,7 +159,7 @@ Her dil için ayrı ekran görüntüsü yükle: cihazı (ya da simülatörü) o 
 ## Bütün pazarlarda yayından önce
 
 - **Tıbbi cihaz düzenlemeleri:**
-  - "Klinik bulgular" (ritim, tansiyon, oksijen eşikleri), Ritim takibi uyarıları ve PhenoAge bazı ülkelerde tıbbi cihaz yazılımı sayılabilir: AB'de MDR, ABD'de FDA, Birleşik Krallık'ta MHRA.
+  - "Klinik bulgular" (ritim, tansiyon, oksijen eşikleri), Ritim takibi ve tansiyon uyarıları ve PhenoAge bazı ülkelerde tıbbi cihaz yazılımı sayılabilir: AB'de MDR, ABD'de FDA, Birleşik Krallık'ta MHRA.
   - Metinler tanı koymadığını ve kılavuz eşiklerine dayandığını söylüyor. Yine de yayından önce bu pazarlar için bir düzenleyici görüş alınmalıdır.
   - Gerekirse bu bölüm ülke bazında kapatılabilir.
 - **Acil numara:** Türkçede 112 yazar; İngilizcede "yerel acil numaran" denir.

@@ -192,9 +192,17 @@ class HealthReader(private val context: Context) {
                 .groupBy { it.time.atZone(it.zoneOffset ?: zone).toLocalDate() }
                 .forEach { (date, list) ->
                     list.forEach { countOrigin(it.metadata.dataOrigin.packageName) }
+                    // Tek tek ölçümler: 7 günlük ev ölçümü sabah/akşam oturumlarına ayrılır
+                    val readings = JSONArray()
+                    list.sortedBy { it.time }.forEach {
+                        val t = it.time.atZone(it.zoneOffset ?: zone)
+                        readings.put(JSONObject().put("time", "%02d:%02d".format(t.hour, t.minute))
+                            .put("sys", Math.round(it.systolic.inMillimetersOfMercury)).put("dia", Math.round(it.diastolic.inMillimetersOfMercury)))
+                    }
                     day(date)
                         .put("systolic", list.map { it.systolic.inMillimetersOfMercury }.average())
                         .put("diastolic", list.map { it.diastolic.inMillimetersOfMercury }.average())
+                        .put("bp_readings", readings)
                 }
         }
 

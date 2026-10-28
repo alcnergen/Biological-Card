@@ -153,3 +153,25 @@
 "Belirtiyi kardiyoloğuna gösterebilmen için panelde ve raporda saklanır." = "It's kept in the dashboard and the report so you can show it to your cardiologist.";
 "Tamam" = "Done";
 "Biyokart hesabına bağlı değilsin." = "You're not connected to a Biyokart account.";
+
+/* Blood pressure */
+"Tansiyon" = "Blood pressure";
+"Tansiyon · 7 günlük ev ölçümü" = "Blood pressure · 7-day home measurement";
+"7 günlük ölçüm tamamlandı" = "7-day measurement completed";
+"7 günlük ölçüm · gün %lld/%lld" = "7-day measurement · day %1$lld/%2$lld";
+"Sabah" = "Morning";
+"Akşam" = "Evening";
+"Ortalama %lld/%lld mmHg" = "Average %1$lld/%2$lld mmHg";
+"Son ölçüm %lld/%lld mmHg" = "Last reading %1$lld/%2$lld mmHg";
+"Saat tansiyon ölçmez. Manşetli bir aletle 7 gün sabah ve akşam ölçüp ortalamaya bakmak en güvenilir yoldur." = "Your watch doesn't measure blood pressure. Measuring with a cuff device every morning and evening for 7 days and looking at the average is the most reliable way.";
+"7 günlük ölçümü başlat" = "Start the 7-day measurement";
+"Ölçüm ekle" = "Add a reading";
+"Bluetooth'lu aletlerin ölçümleri Sağlık'tan kendiliğinden gelir." = "Readings from Bluetooth devices arrive from Health automatically.";
+"%@ %lld/2" = "%1$@ %2$lld/2";
+"Büyük (sistolik)" = "Systolic";
+"Küçük (diastolik)" = "Diastolic";
+"Nabız (isteğe bağlı)" = "Pulse (optional)";
+"5 dakika oturduktan sonra, kolun kalp hizasındayken ölç. Bir dakika sonra ikinci ölçümü de ekle." = "Measure after sitting for 5 minutes, with your arm at heart level. Add a second reading one minute later.";
+"Tansiyon ölçme zamanı" = "Time to measure your blood pressure";
+"Sabah ölçümü: ilaçtan ve kahvaltıdan önce, 5 dakika oturup bir dakika arayla iki kez ölç." = "Morning reading: before medication and breakfast, sit for 5 minutes and measure twice, one minute apart.";
+"Akşam ölçümü: yemekten önce, 5 dakika oturup bir dakika arayla iki kez ölç." = "Evening reading: before dinner, sit for 5 minutes and measure twice, one minute apart.";

@@ -47,6 +47,13 @@ class Api(private val baseUrl: String) {
 
     suspend fun summary(token: String): JSONObject = call("GET", "/api/device/summary", null, token)
 
+    /** Elle tansiyon ölçümü (zaman şimdi) */
+    suspend fun logBp(token: String, sys: Int, dia: Int, pulse: Int?): JSONObject =
+        call("POST", "/api/device/bp/readings", JSONObject().put("sys", sys).put("dia", dia).put("pulse", pulse ?: JSONObject.NULL).put("at", java.time.Instant.now().toString()), token)
+
+    /** 7 günlük ev ölçümünü başlatır */
+    suspend fun startBpProgram(token: String): JSONObject = call("POST", "/api/device/bp/program", null, token)
+
     /** Ritim takibi: belirti kaydı (zaman şimdi; o saatteki nabızla eşleşme sunucuda yapılır) */
     suspend fun logSymptom(token: String, type: String, note: String, ecg: Boolean): JSONObject =
         call("POST", "/api/device/rhythm/symptoms", JSONObject().put("type", type).put("note", note).put("ecg", ecg).put("at", java.time.Instant.now().toString()), token)

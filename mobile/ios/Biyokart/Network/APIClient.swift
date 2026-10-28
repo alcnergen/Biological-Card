@@ -64,9 +64,18 @@ struct DayPayload: Encodable {
     var afib_events: Double?
     var low_hr_events: Double?
     var high_hr_events: Double?
+    var hypertension_events: Double?
+    var bp_readings: [BPReadingPayload]?
     var wake: String?
     var bed: String?
     var hours: [HourPayload]?
+}
+
+/// Tek tansiyon ölçümü: yerel saat ("07:20"), büyük ve küçük tansiyon
+struct BPReadingPayload: Encodable {
+    let time: String
+    let sys: Double
+    let dia: Double
 }
 
 struct SyncPayload: Encodable {
@@ -193,6 +202,18 @@ struct APIClient {
         struct Body: Encodable { let type: String; let note: String; let ecg: Bool; let at: String }
         let at = ISO8601DateFormatter().string(from: Date())
         return try await send("/api/device/rhythm/symptoms", method: "POST", encodable: Body(type: type, note: note, ecg: ecg, at: at), token: token)
+    }
+
+    /// Elle tansiyon ölçümü (zaman şimdi)
+    func logBP(sys: Int, dia: Int, pulse: Int?, token: String) async throws {
+        struct Body: Encodable { let sys: Int; let dia: Int; let pulse: Int?; let at: String }
+        let body = Body(sys: sys, dia: dia, pulse: pulse, at: ISO8601DateFormatter().string(from: Date()))
+        _ = try await raw("/api/device/bp/readings", method: "POST", body: try JSONEncoder().encode(body), token: token)
+    }
+
+    /// 7 günlük ev ölçümünü başlatır
+    func startBPProgram(token: String) async throws {
+        _ = try await raw("/api/device/bp/program", method: "POST", token: token)
     }
 
     func cards(token: String) async throws -> [CardMeta] {

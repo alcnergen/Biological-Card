@@ -31,12 +31,19 @@ final class HealthKitService {
         Metric(key: "dbp", identifier: .bloodPressureDiastolic, unit: .millimeterOfMercury(), options: .discreteAverage),
     ]
 
-    /// Apple Watch'un ritim bildirimleri: düzensiz ritim (olası AF), düşük ve yüksek nabız
-    static let events: [(key: String, type: HKCategoryTypeIdentifier)] = [
-        ("afib", .irregularHeartRhythmEvent),
-        ("lowHr", .lowHeartRateEvent),
-        ("highHr", .highHeartRateEvent),
-    ]
+    /// Apple Watch'un ritim bildirimleri: düzensiz ritim (olası AF), düşük ve yüksek nabız;
+    /// iOS 26.2 ve sonrasında tansiyon bildirimi (değer taşımaz, yalnızca örüntü uyarısı)
+    static let events: [(key: String, type: HKCategoryTypeIdentifier)] = {
+        var list: [(key: String, type: HKCategoryTypeIdentifier)] = [
+            ("afib", .irregularHeartRhythmEvent),
+            ("lowHr", .lowHeartRateEvent),
+            ("highHr", .highHeartRateEvent),
+        ]
+        // Eski iOS sürümlerinde bu tür yoktur; ham adla bakılır ki eski SDK'larla da derlensin
+        let htn = HKCategoryTypeIdentifier(rawValue: "HKCategoryTypeIdentifierHypertensionEvent")
+        if HKObjectType.categoryType(forIdentifier: htn) != nil { list.append(("htn", htn)) }
+        return list
+    }()
 
     var sampleTypes: [HKSampleType] {
         Self.metrics.map { HKQuantityType($0.identifier) }
@@ -107,6 +114,31 @@ final class HealthKitService {
                     else if options.contains(.discreteMin) { quantity = stats.minimumQuantity() }
                     else { quantity = stats.averageQuantity() }
                     if let quantity { out[Self.dayKey(stats.startDate)] = quantity.doubleValue(for: metric.unit) }
+                }
+                continuation.resume(returning: out)
+            }
+            store.execute(query)
+        }
+    }
+
+    struct BPReading { let date: Date; let sys: Double; let dia: Double }
+
+    /// Tek tek tansiyon ölçümleri (manşetli aletlerin Sağlık'a yazdığı büyük/küçük tansiyon çiftleri)
+    func bloodPressureReadings(from start: Date, to end: Date) async throws -> [BPReading] {
+        guard let type = HKObjectType.correlationType(forIdentifier: .bloodPressure) else { return [] }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, error in
+                if let error, (error as? HKError)?.code != .errorNoData && (error as? HKError)?.code != .errorAuthorizationDenied {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let mmHg = HKUnit.millimeterOfMercury()
+                let out: [BPReading] = (samples as? [HKCorrelation] ?? []).compactMap { c in
+                    let sys = c.objects(for: HKQuantityType(.bloodPressureSystolic)).first as? HKQuantitySample
+                    let dia = c.objects(for: HKQuantityType(.bloodPressureDiastolic)).first as? HKQuantitySample
+                    guard let sys, let dia else { return nil }
+                    return BPReading(date: c.startDate, sys: sys.quantity.doubleValue(for: mmHg), dia: dia.quantity.doubleValue(for: mmHg))
                 }
                 continuation.resume(returning: out)
             }

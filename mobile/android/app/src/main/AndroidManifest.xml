@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 7 günlük tansiyon ölçümünde sabah/akşam hatırlatması (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Yalnızca okuma izinleri. Kullanıcı her birini Health Connect ekranında ayrı ayrı açar ya da kapatır. -->
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />

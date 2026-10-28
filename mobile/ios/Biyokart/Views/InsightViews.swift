@@ -84,6 +84,7 @@ struct TodayView: View {
                         MetricGrid(summary: s)
                         if let findings = s.findings, !findings.isEmpty { FindingsCard(findings: findings) }
                         if let r = s.rhythm { RhythmCard(rhythm: r) }
+                        if let b = s.bp { BPCard(bp: b) }
                         PanelShortcuts()
                         if let factors = s.bioAge?.factors, !factors.isEmpty { FactorsCard(factors: factors) }
                         if let insights = s.insights, !insights.isEmpty { InsightsCard(insights: insights) }
@@ -330,6 +331,127 @@ private struct FindingsCard: View {
     }
 }
 
+/// Tansiyon: saat ölçmez. 7 günlük ev ölçümünün durumu, elle ölçüm ekleme ve paneldeki ayrıntılar
+private struct BPCard: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cards: CardsModel
+    let bp: Summary.BP
+    @State private var showAdd = false
+
+    private var color: Color {
+        switch bp.level {
+        case "urgent": return Color(red: 0.82, green: 0.23, blue: 0.23)
+        case "consult": return Color(red: 0.93, green: 0.51, blue: 0.35)
+        case "watch": return Color(red: 0.98, green: 0.70, blue: 0.10)
+        default: return Theme.success
+        }
+    }
+
+    var body: some View {
+        Card {
+            HStack {
+                Text("Tansiyon").font(.headline)
+                Spacer()
+                Text(bp.status).font(.caption.weight(.bold)).foregroundStyle(color)
+            }
+            if let top = bp.top { Text(top.title).font(.subheadline.weight(.semibold)) }
+            if let p = bp.program {
+                if p.complete {
+                    Text("7 günlük ölçüm tamamlandı").font(.subheadline)
+                } else {
+                    Text("7 günlük ölçüm · gün \(p.day)/\(p.days)").font(.subheadline.weight(.semibold))
+                    if let t = p.today {
+                        HStack(spacing: 14) {
+                            session(String(localized: "Sabah"), t.morning)
+                            session(String(localized: "Akşam"), t.evening)
+                        }
+                    }
+                }
+                if let r = p.result {
+                    Text("Ortalama \(r.sys)/\(r.dia) mmHg").font(.title3.weight(.heavy)).monospacedDigit()
+                }
+            } else if let last = bp.last {
+                Text("Son ölçüm \(last.sys)/\(last.dia) mmHg").font(.subheadline).foregroundStyle(Theme.muted)
+            } else {
+                Text("Saat tansiyon ölçmez. Manşetli bir aletle 7 gün sabah ve akşam ölçüp ortalamaya bakmak en güvenilir yoldur.")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            HStack(spacing: 10) {
+                if bp.program == nil || bp.program?.complete == true {
+                    Button { Task { await cards.startBPProgram() } } label: {
+                        Text("7 günlük ölçümü başlat").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(Theme.accent)
+                } else {
+                    Button { showAdd = true } label: {
+                        Label("Ölçüm ekle", systemImage: "plus.circle.fill").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(Theme.accent)
+                }
+                Button { Task { await model.openPanel(to: "tansiyon") } } label: {
+                    Text("Ayrıntılar ve rapor").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+            .font(.subheadline.weight(.semibold))
+            Text("Bluetooth'lu aletlerin ölçümleri Sağlık'tan kendiliğinden gelir.").font(.caption2).foregroundStyle(Theme.muted)
+        }
+        .sheet(isPresented: $showAdd) { BPSheet() }
+    }
+
+    private func session(_ label: String, _ n: Int) -> some View {
+        Label("\(label) \(min(n, 2))/2", systemImage: n >= 2 ? "checkmark.circle.fill" : "circle")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(n >= 2 ? Theme.success : Theme.muted)
+    }
+}
+
+/// Elle tansiyon ölçümü (Bluetooth'suz aletler için)
+struct BPSheet: View {
+    @EnvironmentObject var cards: CardsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var sys = ""
+    @State private var dia = ""
+    @State private var pulse = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Büyük (sistolik)", text: $sys).keyboardType(.numberPad)
+                    TextField("Küçük (diastolik)", text: $dia).keyboardType(.numberPad)
+                    TextField("Nabız (isteğe bağlı)", text: $pulse).keyboardType(.numberPad)
+                } footer: {
+                    Text("5 dakika oturduktan sonra, kolun kalp hizasındayken ölç. Bir dakika sonra ikinci ölçümü de ekle.")
+                }
+                if let error { Section { Text(error).foregroundStyle(.red) } }
+            }
+            .navigationTitle("Ölçüm ekle")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Kaydet") { Task { await save() } }.disabled(busy || Int(sys) == nil || Int(dia) == nil)
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        guard let s = Int(sys), let d = Int(dia) else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await cards.logBP(sys: s, dia: d, pulse: Int(pulse))
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 /// Ritim takibi (bradikardi): durum, tek dokunuşla belirti kaydı ve paneldeki ayrıntılar
 private struct RhythmCard: View {
     @EnvironmentObject var model: AppModel
@@ -469,6 +591,9 @@ private struct PanelShortcuts: View {
     var body: some View {
         VStack(spacing: 12) {
             shortcut("Ask Biyokart · verilerini sor", symbol: "sparkles", tab: "sor")
+            if cards.summary?.bp == nil {
+                shortcut("Tansiyon · 7 günlük ev ölçümü", symbol: "heart.text.square", tab: "tansiyon")
+            }
             if cards.summary?.rhythm == nil {
                 shortcut("Ritim takibi · belirti günlüğü", symbol: "waveform.path.ecg", tab: "ritim")
             }

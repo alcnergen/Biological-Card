@@ -88,6 +88,18 @@ actor SyncEngine {
                 }
             }
         }
+        // Tansiyon: tek tek ölçümler (7 günlük ev ölçümü sabah/akşam oturumlarına ayrılır)
+        let bpClock: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = .current
+            f.dateFormat = "HH:mm"
+            return f
+        }()
+        var bpReadings: [String: [BPReadingPayload]] = [:]
+        for r in try await health.bloodPressureReadings(from: start, to: end) {
+            bpReadings[HealthKitService.dayKey(r.date), default: []].append(BPReadingPayload(time: bpClock.string(from: r.date), sys: r.sys.rounded(), dia: r.dia.rounded()))
+        }
         let clock: DateFormatter = {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
@@ -101,6 +113,7 @@ actor SyncEngine {
         byKey.values.forEach { dates.formUnion($0.keys) }
         dates.formUnion(nights.keys)
         dates.formUnion(hourly.keys)
+        dates.formUnion(bpReadings.keys)
         let startKey = HealthKitService.dayKey(start)
 
         let days: [DayPayload] = dates.filter { $0 >= startKey }.sorted().map { date in
@@ -120,6 +133,8 @@ actor SyncEngine {
             d.afib_events = byKey["afib"]?[date]
             d.low_hr_events = byKey["lowHr"]?[date]
             d.high_hr_events = byKey["highHr"]?[date]
+            d.hypertension_events = byKey["htn"]?[date]
+            d.bp_readings = bpReadings[date]
             if let n = nights[date] {
                 let total = n.asleep > 0 ? n.asleep : n.inBed
                 d.sleep_min = total.rounded()

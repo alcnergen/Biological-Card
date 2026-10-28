@@ -90,9 +90,26 @@ class InsightsViewModel(app: Application) : AndroidViewModel(app) {
             summary = api.summary(token)
             cards = api.cards(token)
             error = null
+            // 7 günlük tansiyon ölçümü sürüyorsa sabah/akşam hatırlat; bitince kaldır
+            BpReminders.sync(getApplication(), summary?.optJSONObject("bp")?.optJSONObject("program"))
         } catch (e: Exception) {
             error = e.message
         } finally { loading = false }
+    }
+
+    /** Elle tansiyon ölçümü */
+    fun logBp(sys: Int, dia: Int, pulse: Int?, done: (String?) -> Unit) = viewModelScope.launch {
+        val token = prefs.token ?: return@launch
+        try {
+            api.logBp(token, sys, dia, pulse)
+            done(null)
+            refresh()
+        } catch (e: Exception) { done(e.message) }
+    }
+
+    fun startBpProgram() = viewModelScope.launch {
+        val token = prefs.token ?: return@launch
+        try { api.startBpProgram(token); refresh() } catch (e: Exception) { error = e.message }
     }
 
     /** Belirti kaydeder, özeti yeniler; kullanıcıya gösterilecek sonucu döner */
@@ -302,7 +319,8 @@ private fun TodayScreen(vm: InsightsViewModel, main: MainViewModel, onNewCard: (
                 Metrics(s)
                 s.optJSONArray("findings")?.takeIf { it.length() > 0 }?.let { Findings(it) }
                 s.optJSONObject("rhythm")?.let { RhythmPanel(it, vm, main) }
-                PanelShortcuts(main, showRhythm = s.optJSONObject("rhythm") == null)
+                s.optJSONObject("bp")?.let { BpPanel(it, vm, main) }
+                PanelShortcuts(main, showRhythm = s.optJSONObject("rhythm") == null, showBp = s.optJSONObject("bp") == null)
                 s.optJSONObject("bioAge")?.optJSONArray("factors")?.takeIf { it.length() > 0 }?.let { arr ->
                     Panel {
                         Text(L("Neler etkiliyor", "What's driving it"), color = Color.White, fontWeight = FontWeight.Bold)
@@ -383,6 +401,101 @@ private fun Findings(arr: org.json.JSONArray) {
         }
         Text(L("Tıbbi tanı değildir. Acil belirtilerde 112'yi ara.", "Not a medical diagnosis. For emergency symptoms, call your local emergency number."), color = MutedColor, fontSize = 11.sp)
     }
+}
+
+/** Tansiyon: saat ölçmez. 7 günlük ev ölçümünün durumu, elle ölçüm ve paneldeki ayrıntılar */
+@Composable
+private fun BpPanel(b: JSONObject, vm: InsightsViewModel, main: MainViewModel) {
+    val ctx = LocalContext.current
+    var adding by remember { mutableStateOf(false) }
+    // Hatırlatmalar için bildirim izni (Android 13+), program başlatılırken istenir
+    val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { vm.startBpProgram() }
+    val color = when (b.optString("level")) {
+        "urgent" -> Color(0xFFD03B3B)
+        "consult" -> Color(0xFFEC835A)
+        "watch" -> Color(0xFFFAB219)
+        else -> SuccessColor
+    }
+    val p = b.optJSONObject("program")
+    Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(L("Tansiyon", "Blood pressure"), color = Color.White, fontWeight = FontWeight.Bold)
+            Text(b.optString("status"), color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        b.optJSONObject("top")?.let { Text(it.optString("title"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+        when {
+            p != null && !p.optBoolean("complete") -> {
+                Text(L("7 günlük ölçüm · gün ${p.optInt("day")}/${p.optInt("days")}", "7-day measurement · day ${p.optInt("day")}/${p.optInt("days")}"), color = Color.White, fontSize = 14.sp)
+                p.optJSONObject("today")?.let { t ->
+                    val m = minOf(2, t.optInt("morning")); val e = minOf(2, t.optInt("evening"))
+                    Text(L("Bugün: sabah $m/2 · akşam $e/2", "Today: morning $m/2 · evening $e/2"), color = MutedColor, fontSize = 13.sp)
+                }
+            }
+            p != null -> Text(L("7 günlük ölçüm tamamlandı", "7-day measurement completed"), color = Color.White, fontSize = 14.sp)
+            b.optJSONObject("last") != null -> b.optJSONObject("last")!!.let { l ->
+                Text(L("Son ölçüm ${l.optInt("sys")}/${l.optInt("dia")} mmHg", "Last reading ${l.optInt("sys")}/${l.optInt("dia")} mmHg"), color = MutedColor, fontSize = 13.sp)
+            }
+            else -> Text(L("Saat tansiyon ölçmez. Manşetli bir aletle 7 gün sabah ve akşam ölçüp ortalamaya bakmak en güvenilir yoldur.", "Your watch doesn't measure blood pressure. Measuring with a cuff device every morning and evening for 7 days and looking at the average is the most reliable way."), color = MutedColor, fontSize = 13.sp)
+        }
+        p?.optJSONObject("result")?.let { r ->
+            Text(L("Ortalama ${r.optInt("sys")}/${r.optInt("dia")} mmHg", "Average ${r.optInt("sys")}/${r.optInt("dia")} mmHg"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (p == null || p.optBoolean("complete")) {
+                Button(onClick = {
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && !BpReminders.canNotify(ctx)) notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    else vm.startBpProgram()
+                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color(0xFF160B05))) {
+                    Text(L("7 günlük ölçümü başlat", "Start the 7-day measurement"), fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Button(onClick = { adding = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color(0xFF160B05))) {
+                    Text(L("Ölçüm ekle", "Add a reading"), fontWeight = FontWeight.Bold)
+                }
+            }
+            OutlinedButton(onClick = { main.openPanel("tansiyon") { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }, modifier = Modifier.weight(1f)) {
+                Text(L("Ayrıntılar ve rapor", "Details and report"), color = Color.White)
+            }
+        }
+        Text(L("Bluetooth'lu aletlerin ölçümleri Health Connect'ten kendiliğinden gelir.", "Readings from Bluetooth devices arrive from Health Connect automatically."), color = MutedColor, fontSize = 11.sp)
+    }
+    if (adding) BpDialog(vm) { adding = false }
+}
+
+/** Elle tansiyon ölçümü (Bluetooth'suz aletler için) */
+@Composable
+private fun BpDialog(vm: InsightsViewModel, onClose: () -> Unit) {
+    var sys by remember { mutableStateOf("") }
+    var dia by remember { mutableStateOf("") }
+    var pulse by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val number = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(L("Ölçüm ekle", "Add a reading")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(sys, { sys = it.filter(Char::isDigit).take(3) }, singleLine = true, keyboardOptions = number, label = { Text(L("Büyük (sistolik)", "Systolic")) })
+                OutlinedTextField(dia, { dia = it.filter(Char::isDigit).take(3) }, singleLine = true, keyboardOptions = number, label = { Text(L("Küçük (diastolik)", "Diastolic")) })
+                OutlinedTextField(pulse, { pulse = it.filter(Char::isDigit).take(3) }, singleLine = true, keyboardOptions = number, label = { Text(L("Nabız (isteğe bağlı)", "Pulse (optional)")) })
+                Text(L("5 dakika oturduktan sonra, kolun kalp hizasındayken ölç. Bir dakika sonra ikinci ölçümü de ekle.", "Measure after sitting for 5 minutes, with your arm at heart level. Add a second reading one minute later."), color = MutedColor, fontSize = 12.sp)
+                error?.let { Text(it, color = Color(0xFFFF8A84), fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && sys.toIntOrNull() != null && dia.toIntOrNull() != null, onClick = {
+                busy = true
+                vm.logBp(sys.toInt(), dia.toInt(), pulse.toIntOrNull()) { err ->
+                    busy = false
+                    if (err == null) onClose() else error = err
+                }
+            }) { Text(L("Kaydet", "Save")) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(L("Vazgeç", "Cancel")) } },
+    )
 }
 
 /** Ritim takibi (bradikardi): durum, tek dokunuşla belirti kaydı ve paneldeki ayrıntılar */
@@ -487,7 +600,7 @@ private fun SymptomDialog(r: JSONObject, vm: InsightsViewModel, main: MainViewMo
 
 /** Kan tahlili ve beslenme koçu web panelinde: şifresiz geçişle ilgili sekmeyi açar */
 @Composable
-private fun PanelShortcuts(main: MainViewModel, showRhythm: Boolean) {
+private fun PanelShortcuts(main: MainViewModel, showRhythm: Boolean, showBp: Boolean) {
     val ctx = LocalContext.current
     fun open(tab: String) = main.openPanel(tab) { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     Column(
@@ -497,6 +610,16 @@ private fun PanelShortcuts(main: MainViewModel, showRhythm: Boolean) {
     ) {
         Icon(Icons.Filled.AutoAwesome, null, tint = AccentColor)
         Text(L("Ask Biyokart · verilerini sor", "Ask Biyokart · ask about your data"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    }
+    if (showBp) {
+        Row(
+            Modifier.fillMaxWidth().background(SurfaceColor, RoundedCornerShape(20.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable { open("tansiyon") }.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Favorite, null, tint = AccentColor)
+            Text(L("Tansiyon · 7 günlük ev ölçümü", "Blood pressure · 7-day home measurement"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
     }
     if (showRhythm) {
         Row(

@@ -31,7 +31,28 @@ final class CardsModel: ObservableObject {
             async let c = api.cards(token: token)
             summary = try await s
             cards = try await c
+            // 7 günlük ölçüm sürüyorsa sabah ve akşam hatırlat; bitince hatırlatmaları kaldır
+            await BPReminders.sync(program: summary?.bp?.program)
             error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Elle tansiyon ölçümü kaydeder ve özeti yeniler
+    func logBP(sys: Int, dia: Int, pulse: Int?) async throws {
+        guard let token = Session.token else { throw APIError(message: String(localized: "Biyokart hesabına bağlı değilsin."), status: 401) }
+        try await api.logBP(sys: sys, dia: dia, pulse: pulse, token: token)
+        await refresh()
+    }
+
+    /// 7 günlük ev ölçümünü başlatır, hatırlatmaları kurar
+    func startBPProgram() async {
+        guard let token = Session.token else { return }
+        do {
+            try await api.startBPProgram(token: token)
+            await BPReminders.requestPermission()
+            await refresh()
         } catch {
             self.error = error.localizedDescription
         }

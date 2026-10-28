@@ -64,6 +64,38 @@ Pro üyeler için kendi verilerini açıklayan asistan (`server/lib/ask.js`). He
 - **Uyku değerlendirmesi:** süre, uyku verimliliği, derin/REM payı, yatış ve uyanış saatlerinin oynaması ve hafta sonu kayması sunucuda hesaplanır. Hedefler kılavuzlara dayanır: AASM/SRS 2015, Ohayon 2004, Windred 2024. Ajan bu ölçüleri yorumlar ve 2-3 somut adım önerir.
 - **Araçlar:** `explain_metric`, `get_health_summary`, `get_metric_history`, `evaluate_sleep`, `get_energy_bank`, `get_lab_results`, `get_clinical_findings`. Hepsi salt okunurdur; ajan hiçbir şey kaydetmez.
 
+## Tansiyon
+
+Akıllı saat tansiyon ölçmez ve Biyokart saat verisinden tansiyon değeri **tahmin etmez**: manşetsiz yöntemlerin doğrulaması yok. Modül (`server/lib/bp.js`) manşetli aletle yapılan ölçümleri toplar. Panelde Sağlık › Tansiyon (`/panel#tansiyon`); telefonların Bugün ekranında da kart var.
+
+- **Ölçümler tek tek saklanır** (`days[].bpReadings`: dakika, büyük, küçük, nabız). Kaynaklar:
+  - Apple export
+  - Health Auto Export
+  - telefonların `bp_readings` alanı (Bluetooth'lu aletlerin Sağlık / Health Connect'e yazdıkları)
+  - elle giriş
+- **7 günlük ev ölçümü (ESC 2024):**
+  - Her gün sabah (04-12) ve akşam (16-24) oturumlarında ikişer ölçüm yapılır.
+  - İlk gün sayılmaz. Sonuç için ilk gün hariç en az 3 gün ve 12 ölçüm gerekir.
+  - Ev eşikleri: ≥135/85 yüksek, 120-134 / 70-84 yükselmiş.
+  - Telefonlar program süresince 07:30 ve 20:30'da yerel bildirimle hatırlatır.
+- **Apple Watch tansiyon bildirimi:** `HKCategoryTypeIdentifierHypertensionEvent` (iOS 26.2+, Series 9+) değer taşımaz. Biyokart bu bildirimi bir olay olarak sayar ve kullanıcıyı 7 günlük ölçümle doğrulamaya çağırır.
+- **Ortostatik test (Freeman ve ark. 2011):**
+  - Adımlar: 5 dakika yatarken ölçüm, sonra ayağa kalkınca 1. ve 3. dakikada ölçüm.
+  - Pozitif: büyük tansiyonda ≥20 (yatarken ≥140 ise ≥30) ya da küçükte ≥10 mmHg düşüş.
+  - Nabzın ≥30 artması ayrıca not edilir.
+  - Ritim takibindeki baş dönmesi kayıtları bu teste yönlendirir.
+- **Uyarılar:**
+  - **Acil:** son 7 günde ≥180/120 ölçüm (AHA/ACC 2017).
+  - **Hekime danış:**
+    - program sonucu ≥135/85
+    - Apple bildiriminden sonra doğrulama yapılmamış olması
+    - program yokken son 30 günün ortalaması yüksek
+    - pozitif ortostatik test
+    - düşük tansiyonla birlikte baş dönmesi
+  - **İzle:** yükselmiş aralık.
+  - **Ölçüm zamanı:** 40 yaş üstünde yılda bir. Gerekçe olarak yaş, hareketsizlik, gece oksijen düşüşleri ve Apple bildirimi gösterilir.
+- **Rapor:** `GET /api/bp/report` hekim için yazdırılabilir bir sayfa döner.
+
 ## Ritim takibi (bradikardi)
 
 Nabzı yavaş olanlar (sinüs bradikardisi) için izlem (`server/lib/rhythm.js`). Panelde Sağlık › Ritim takibi (`/panel#ritim`). Telefon uygulamalarının Bugün ekranında da tek dokunuşla belirti kaydı var.
@@ -199,6 +231,7 @@ Değişiklik yapan tüm istekler `X-Biyokart: 1` başlığını taşımalıdır 
 - Uygulama içi kartlar: `/api/device/dashboard`, `/api/device/cards/…`, `/api/device/jobs…` (Bearer) panelin aynı uçlarını kullanır
 - `POST /api/ingest`: cihazlardan veri alır. Gövdedeki `permissions` alanı izin verilen veri türlerini bildirir; `days` boşsa yalnızca durum güncellenir. Çerez yerine `Authorization: Bearer <anahtar>` kullanır; anahtarlar sunucuda SHA-256 özeti olarak saklanır
 - `GET /api/rhythm`: ritim takibi değerlendirmesi (seviye, uyarılar, 90 günlük seri, belirtiler, nedenler) · `POST /api/rhythm/symptoms` `{type, at, note, ecg}` · `DELETE /api/rhythm/symptoms/:id` · `PUT /api/rhythm/settings` `{awakeLow, doctorSet, doctorNote, meds, otherMeds}` · `GET /api/rhythm/report` (yazdırılabilir HTML). Telefon uygulamaları aynı uçları `/api/device/rhythm/...` altında cihaz anahtarıyla kullanır.
+- `GET /api/bp`: tansiyon değerlendirmesi · `POST /api/bp/readings` `{sys, dia, pulse, at}` · `DELETE /api/bp/readings/:id` · `POST/DELETE /api/bp/program` (7 günlük ölçümü başlat/bitir) · `POST /api/bp/orthostatic` `{lying, stand1, stand3}` · `DELETE /api/bp/orthostatic/:id` · `GET /api/bp/report`. Telefonlar `/api/device/bp/...` altında kullanır.
 - `GET /api/labs`: katalog, tahliller (her değer için yüksek/düşük/normal) ve rapor okumanın açık olup olmadığı (`reader`)
 - `POST /api/labs/read`: gövde PDF, JPG, PNG ya da WEBP (en çok 15 MB). Yapay zekâ raporu okur, değerleri kataloğa eşler, birimleri tanır ve bir **taslak** döner. Hiçbir şey kaydedilmez; kullanıcı panelde kontrol edip `POST /api/labs` ile kaydeder. Dosya diske yazılmaz · `POST /api/labs` `{date, note, values: {anahtar: {value, unit}}}` · `DELETE /api/labs/:id`
 - `GET /api/billing` · `POST /api/billing/checkout`: yalnızca `BILLING_TEST_MODE=1` iken 30 günlük Pro açar

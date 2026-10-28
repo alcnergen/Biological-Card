@@ -53,6 +53,30 @@ struct Summary: Decodable {
     let findings: [Finding]?
     let energy: Energy?
     let rhythm: Rhythm?
+    let bp: BP?
+
+    /// Tansiyon: saat ölçmez; manşetli aletle yapılan ölçümler ve 7 günlük ev ölçümü
+    struct BP: Decodable {
+        struct Top: Decodable { let title: String; let level: String }
+        struct Last: Decodable { let sys: Int; let dia: Int; let date: String }
+        struct Program: Decodable {
+            struct Today: Decodable { let morning: Int; let evening: Int }
+            struct Result: Decodable { let sys: Int; let dia: Int; let `class`: String; let final: Bool }
+            let day: Int
+            let days: Int
+            let complete: Bool
+            let startDate: String
+            let endDate: String
+            let today: Today?
+            let result: Result?
+        }
+        let level: String
+        let status: String
+        let top: Top?
+        let last: Last?
+        let program: Program?
+        let htnEvents: Int
+    }
 }
 
 /// Belirti kaydının cevabı: o saatteki nabızla eşleşme
