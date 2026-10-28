@@ -55,6 +55,16 @@ body {
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
+/* Dokunmatik: anında tıklama (300 ms beklemesi yok), uzun basınca etiket seçilmesin */
+button, a, [role="button"], [role="tab"], label.check, .chip, .tab, summary {
+  touch-action: manipulation;
+}
+button, [role="button"], [role="tab"], .chip, .tab, .btn, summary {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 h1, h2, h3, h4 { margin: 0; line-height: 1.1; letter-spacing: -0.03em; font-weight: 800; }
 p { margin: 0; }
 em {
@@ -112,8 +122,9 @@ em {
   white-space: nowrap;
   transition: transform 0.25s var(--ease), background-color 0.25s, border-color 0.25s, box-shadow 0.25s;
 }
-.btn:hover { transform: translateY(-1px); }
-.btn:active { transform: translateY(0); }
+@media (hover: hover) and (pointer: fine) { .btn:hover { transform: translateY(-1px); } }
+.btn:active { transform: scale(0.97); transition-duration: 100ms; }
+.chip:active, .step:active { transform: scale(0.98); }
 .btn--sm { padding: 10px 16px; font-size: 14px; }
 .btn--lg { padding: 16px 26px; font-size: 16px; }
 .btn--block { width: 100%; }
@@ -122,12 +133,12 @@ em {
   color: #160b05;
   box-shadow: 0 10px 30px -10px rgba(255, 110, 70, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
-.btn--primary:hover { box-shadow: 0 16px 40px -12px rgba(255, 110, 70, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+@media (hover: hover) and (pointer: fine) { .btn--primary:hover { box-shadow: 0 16px 40px -12px rgba(255, 110, 70, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.35); } }
 .btn--ghost {
   background: rgba(255, 255, 255, 0.04);
   border-color: var(--border-strong);
 }
-.btn--ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.28); }
+@media (hover: hover) and (pointer: fine) { .btn--ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.28); } }
 
 /* ---------- Üst menü ---------- */
 .nav {
@@ -172,8 +183,8 @@ em {
   font-weight: 500;
   transition: color 0.2s, background-color 0.2s;
 }
-.nav__links a:not(.btn):hover,
 .nav__links a.is-current { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+@media (hover: hover) and (pointer: fine) { .nav__links a:not(.btn):hover { color: var(--text); background: rgba(255, 255, 255, 0.05); } }
 .nav__login-mobile { display: none; }
 .nav__actions { display: flex; align-items: center; gap: 10px; }
 .nav__toggle {
@@ -548,7 +559,7 @@ em {
   font-weight: 600;
   transition: color 0.2s, background-color 0.2s, border-color 0.2s, transform 0.2s var(--ease);
 }
-.chip:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.3); }
+@media (hover: hover) and (pointer: fine) { .chip:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.3); } }
 .chip.is-active {
   color: #160b05;
   background: var(--gradient);
@@ -614,7 +625,7 @@ em {
   overflow: hidden;
   transition: border-color 0.3s, transform 0.4s var(--ease);
 }
-.step:hover { border-color: rgba(255, 138, 61, 0.35); transform: translateY(-4px); }
+@media (hover: hover) and (pointer: fine) { .step:hover { border-color: rgba(255, 138, 61, 0.35); transform: translateY(-4px); } }
 .step__num {
   position: absolute;
   top: 20px;
@@ -668,7 +679,7 @@ em {
   object-fit: cover;
   transition: transform 0.7s var(--ease);
 }
-.gallery__item:hover img { transform: scale(1.05); }
+@media (hover: hover) and (pointer: fine) { .gallery__item:hover img { transform: scale(1.05); } }
 .gallery__item figcaption {
   position: absolute;
   inset: auto 0 0 0;
@@ -681,7 +692,7 @@ em {
   opacity: 0.92;
   transition: transform 0.4s var(--ease), opacity 0.4s;
 }
-.gallery__item:hover figcaption { transform: translateY(0); opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .gallery__item:hover figcaption { transform: translateY(0); opacity: 1; } }
 .gallery__item figcaption strong { font-size: 17px; }
 .gallery__item figcaption span { color: var(--muted); font-size: 14px; }
 
@@ -891,7 +902,7 @@ em {
 .footer nav { display: flex; flex-direction: column; gap: 10px; }
 .footer h4 { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); margin-bottom: 6px; }
 .footer nav a { color: var(--muted); font-size: 15px; transition: color 0.2s; }
-.footer nav a:hover { color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .footer nav a:hover { color: var(--text); } }
 .footer__bottom {
   margin-top: 56px;
   padding-block: 24px 32px;
@@ -986,4 +997,4 @@ em {
 
 /* Dil seçici */
 .lang-switch { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: transparent; color: var(--muted); font: 700 12px/1 var(--font); letter-spacing: 0.06em; cursor: pointer; }
-.lang-switch:hover { color: var(--text); border-color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .lang-switch:hover { color: var(--text); border-color: var(--accent); } }
