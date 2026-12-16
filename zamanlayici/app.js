@@ -498,12 +498,13 @@ function applyTheme() {
   document.querySelector('meta[name="theme-color"]').content = th === "light" ? "#f3f4f7" : th === "glass" ? "#0b1020" : "#0f1115";
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === th)));
   $("#glassHint").hidden = th !== "glass";
+  $("#weapons").hidden = th !== "glass";
   updateCrackCount();
   Cracks.draw();
 }
 function updateCrackCount() {
   const n = state.cracks.length;
-  $("#crackCount").textContent = state.settings.theme === "glass" ? (n ? `${n} çatlak` : "Cam sağlam") : "";
+  $("#crackCount").textContent = state.settings.theme === "glass" ? (n ? `${n} hasar izi` : "Cam sağlam") : "";
   $("#btnRepair").hidden = state.settings.theme !== "glass" || !n;
 }
 document.querySelectorAll("[data-theme-pick]").forEach((b) => {
@@ -513,8 +514,7 @@ document.querySelectorAll("[data-theme-pick]").forEach((b) => {
 $("#sSound").onchange = (e) => { state.settings.sound = e.target.checked; save(); };
 $("#sVibrate").onchange = (e) => { state.settings.vibrate = e.target.checked; save(); };
 $("#btnRepair").onclick = () => {
-  if (!confirm("Cam yenisiyle değiştirilsin mi? Tüm çatlaklar silinir.")) return;
-  state.cracks = []; save(); Cracks.draw(); updateCrackCount(); toast("Yeni cam takıldı ✨");
+  dlgSettings.close(); Cracks.wipe();
 };
 $("#btnSettings").onclick = () => {
   $("#sSound").checked = state.settings.sound;
@@ -524,138 +524,343 @@ $("#btnSettings").onclick = () => {
 };
 
 // ---------- Cam çatlakları ----------
-// Her çatlak, ekran oranına göre konumu ve bir tohumla saklanır; böylece yeniden
-// çizildiğinde (dönme, yeniden açma) birebir aynı görünür. Kalıcıdır: "Camı değiştir"e kadar.
+// Her iz, ekran oranına göre konumu, silahı ve bir tohumla saklanır; böylece yeniden
+// çizildiğinde (dönme, yeniden açma) birebir aynı görünür. Kalıcıdır: "Camı temizle"ye kadar.
+const WEAPONS = [
+  { id: "hammer", icon: "🔨", name: "Çekiç" },
+  { id: "pistol", icon: "🔫", name: "Tabanca" },
+  { id: "shotgun", icon: "💥", name: "Pompalı" },
+  { id: "knife", icon: "🔪", name: "Bıçak", hint: "sürükleyerek çiz" },
+  { id: "rock", icon: "🪨", name: "Taş" },
+  { id: "fist", icon: "👊", name: "Yumruk" },
+  { id: "torch", icon: "🔥", name: "Alev" },
+];
+
 const Cracks = (() => {
   const cv = $("#cracks"), ctx = cv.getContext("2d");
   const MAX = 160;
+  const W = () => innerWidth, H = () => innerHeight;
   function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
   function size() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+    cv.width = Math.round(W() * dpr); cv.height = Math.round(H() * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
+  const scale = () => Math.min(1.4, Math.max(.7, Math.min(W(), H()) / 420));
   function stroke(path, w, a) {
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.strokeStyle = `rgba(0,0,0,${a * 0.5})`; ctx.lineWidth = w + 1.2; ctx.stroke(path);
     ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = w; ctx.stroke(path);
   }
-  function one(c) {
-    const r = rng(c.seed);
-    const x = c.x * innerWidth, y = c.y * innerHeight;
-    const reach = (90 + r() * 120) * c.power * Math.min(1.4, Math.max(.7, Math.min(innerWidth, innerHeight) / 420));
-    const rays = 7 + Math.floor(r() * 7);
+  function glow(x, y, rad, a) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.5, `rgba(255,255,255,${a * .3})`); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+  }
+  // Işınsal çatlak ağı: çekiç, taş, yumruk, kurşun deliklerinin temeli
+  function web(r, x, y, { reach, rays, rings, branch = .28, width = 1.1, jag = .45, steps = 8 }) {
     const ends = [];
-    // Işınsal çatlaklar
     for (let i = 0; i < rays; i++) {
       const ang = (i / rays) * Math.PI * 2 + (r() - .5) * .6;
       const len = reach * (.45 + r() * .75);
       const p = new Path2D(); p.moveTo(x, y);
-      let px = x, py = y, a = ang, steps = 6 + Math.floor(r() * 6);
-      const pts = [];
-      for (let k = 1; k <= steps; k++) {
-        a += (r() - .5) * .45;
-        const d = len / steps;
+      let px = x, py = y, a = ang;
+      const n = Math.max(2, steps - 2 + Math.floor(r() * 5)), pts = [];
+      for (let k = 1; k <= n; k++) {
+        a += (r() - .5) * jag;
+        const d = len / n;
         px += Math.cos(a) * d; py += Math.sin(a) * d;
-        p.lineTo(px, py); pts.push([px, py, a]);
-        // Dallanma
-        if (k > 1 && r() < .28) {
+        p.lineTo(px, py); pts.push([px, py]);
+        if (k > 1 && r() < branch) {
           const b = new Path2D(); b.moveTo(px, py);
           let bx = px, by = py, ba = a + (r() < .5 ? -1 : 1) * (.4 + r() * .6);
           const bs = 2 + Math.floor(r() * 4), bl = d * (1 + r());
           for (let j = 0; j < bs; j++) { ba += (r() - .5) * .5; bx += Math.cos(ba) * bl / bs * 2; by += Math.sin(ba) * bl / bs * 2; b.lineTo(bx, by); }
-          stroke(b, .6, .5);
+          stroke(b, width * .55, .5);
         }
       }
-      stroke(p, 1.1 - (i % 3) * .2, .75);
+      stroke(p, width - (i % 3) * .2, .75);
       ends.push(pts);
     }
-    // Örümcek ağı halkaları: komşu ışınları kıvrık parçalarla bağlar
-    const rings = 2 + Math.floor(r() * 3);
     for (let ri = 1; ri <= rings; ri++) {
       for (let i = 0; i < ends.length; i++) {
         if (r() < .35) continue;
         const A = ends[i], B = ends[(i + 1) % ends.length];
         const ia = Math.min(A.length - 1, Math.floor(A.length * ri / (rings + 1.5)));
-        const ib = Math.min(B.length - 1, Math.floor(B.length * ri / (rings + 1.5) + (r() - .5) * 2));
-        if (ib < 0) continue;
+        const ib = Math.min(B.length - 1, Math.max(0, Math.floor(B.length * ri / (rings + 1.5) + (r() - .5) * 2)));
         const p = new Path2D(); p.moveTo(A[ia][0], A[ia][1]);
-        const mx = (A[ia][0] + B[ib][0]) / 2 + (r() - .5) * 10, my = (A[ia][1] + B[ib][1]) / 2 + (r() - .5) * 10;
-        p.quadraticCurveTo(mx, my, B[ib][0], B[ib][1]);
-        stroke(p, .7, .55);
+        p.quadraticCurveTo((A[ia][0] + B[ib][0]) / 2 + (r() - .5) * 10, (A[ia][1] + B[ib][1]) / 2 + (r() - .5) * 10, B[ib][0], B[ib][1]);
+        stroke(p, width * .65, .55);
       }
     }
-    // Darbe noktası: ezilmiş cam
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 16 * c.power);
-    g.addColorStop(0, "rgba(255,255,255,.75)"); g.addColorStop(.5, "rgba(255,255,255,.22)"); g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 16 * c.power, 0, Math.PI * 2); ctx.fill();
-    for (let i = 0; i < 14; i++) {
-      const a = r() * Math.PI * 2, d = r() * 12 * c.power;
+  }
+  function crush(r, x, y, rad, n = 14) {
+    glow(x, y, rad, .75);
+    for (let i = 0; i < n; i++) {
+      const a = r() * Math.PI * 2, d = r() * rad * .75;
       const p = new Path2D(); p.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-      p.lineTo(x + Math.cos(a + .9) * (d + 4), y + Math.sin(a + .9) * (d + 4));
+      p.lineTo(x + Math.cos(a + .9) * (d + rad * .25), y + Math.sin(a + .9) * (d + rad * .25));
       stroke(p, .5, .6);
     }
   }
+  function hole(r, x, y, rad, reach) {
+    // Buzlu halka, delik, parlak kenar ve kısa ışınsal çatlaklar
+    const g = ctx.createRadialGradient(x, y, rad, x, y, rad * 4);
+    g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad * 4, 0, Math.PI * 2); ctx.fill();
+    web(r, x, y, { reach, rays: 6 + Math.floor(r() * 6), rings: 1 + Math.floor(r() * 2), branch: .15, width: .9, jag: .25, steps: 5 });
+    ctx.beginPath(); ctx.arc(x, y, rad * 1.7, 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI * 2, rr = rad * (.8 + r() * .4); i ? ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fillStyle = "rgba(5,6,10,.92)"; ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = .8; ctx.stroke();
+  }
+  const DRAW = {
+    hammer(c, r, x, y, s) {
+      web(r, x, y, { reach: (90 + r() * 120) * c.power * s, rays: 7 + Math.floor(r() * 7), rings: 2 + Math.floor(r() * 3) });
+      crush(r, x, y, 16 * c.power);
+    },
+    rock(c, r, x, y, s) {
+      web(r, x, y, { reach: (170 + r() * 150) * c.power * s, rays: 11 + Math.floor(r() * 8), rings: 3 + Math.floor(r() * 3), branch: .4, width: 1.3 });
+      crush(r, x, y, 30 * c.power, 30);
+    },
+    fist(c, r, x, y, s) {
+      // Geniş ama yüzeysel: az ışın, belirgin halkalar, yumruk izi
+      web(r, x, y, { reach: (70 + r() * 60) * s, rays: 5 + Math.floor(r() * 3), rings: 3, branch: .1, width: .8, jag: .3, steps: 5 });
+      ctx.save(); ctx.translate(x, y); ctx.rotate((r() - .5) * .4);
+      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(-18 + i * 12, -4 + Math.abs(i - 1.5) * 2, 6, 8, 0, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fill(); }
+      ctx.restore();
+    },
+    pistol(c, r, x, y, s) { hole(r, x, y, 4.5 * s, (55 + r() * 45) * s); },
+    shotgun(c, r, x, y, s) {
+      const n = 8 + Math.floor(r() * 6), spread = 55 * s;
+      const pts = [];
+      for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * spread; pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d]); }
+      glow(x, y, spread * 1.3, .18);
+      for (const [px, py] of pts) hole(r, px, py, 2.4 * s, (16 + r() * 22) * s);
+    },
+    knife(c, r, x, y) {
+      const x2 = c.x2 * W(), y2 = c.y2 * H();
+      const dx = x2 - x, dy = y2 - y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      const lines = 2 + Math.floor(r() * 3);
+      for (let i = 0; i < lines; i++) {
+        const off = (i - lines / 2) * (1.6 + r() * 1.5), p = new Path2D();
+        const t0 = r() * .08, t1 = 1 - r() * .1, segs = Math.max(4, Math.floor(len / 14));
+        for (let k = 0; k <= segs; k++) {
+          const t = t0 + (t1 - t0) * k / segs, j = (r() - .5) * 1.4;
+          const px = x + dx * t + nx * (off + j), py = y + dy * t + ny * (off + j);
+          k ? p.lineTo(px, py) : p.moveTo(px, py);
+        }
+        stroke(p, i === 0 ? 1.3 : .6, i === 0 ? .85 : .5);
+      }
+      // Kenardan sıçrayan küçük kıymıklar
+      for (let i = 0; i < len / 12; i++) {
+        const t = r(), px = x + dx * t, py = y + dy * t, side = r() < .5 ? -1 : 1, l = 3 + r() * 9;
+        const p = new Path2D(); p.moveTo(px, py); p.lineTo(px + nx * side * l + (r() - .5) * 4, py + ny * side * l + (r() - .5) * 4);
+        stroke(p, .5, .45);
+      }
+    },
+    torch(c, r, x, y, s) {
+      const rad = (60 + r() * 40) * s;
+      // İs ve yanık: düzensiz lekeler
+      for (let i = 0; i < 14; i++) {
+        const a = r() * Math.PI * 2, d = r() * rad * .55, rr = rad * (.35 + r() * .5);
+        const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+        const g = ctx.createRadialGradient(px, py, 0, px, py, rr);
+        g.addColorStop(0, "rgba(18,10,4,.35)"); g.addColorStop(.6, "rgba(60,30,8,.14)"); g.addColorStop(1, "rgba(60,30,8,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2); ctx.fill();
+      }
+      const g = ctx.createRadialGradient(x, y, rad * .6, x, y, rad * 1.1);
+      g.addColorStop(0, "rgba(255,140,40,0)"); g.addColorStop(.5, "rgba(255,140,40,.12)"); g.addColorStop(1, "rgba(255,140,40,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad * 1.1, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 90; i++) {
+        const a = r() * Math.PI * 2, d = r() * rad;
+        ctx.fillStyle = `rgba(0,0,0,${.2 + r() * .3})`; ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1 + r() * 1.5, 1 + r() * 1.5);
+      }
+      // Isıl şok çatlakları: dalgalı, uzun
+      web(r, x, y, { reach: rad * 1.6, rays: 3 + Math.floor(r() * 3), rings: 0, branch: .15, width: .8, jag: .9, steps: 10 });
+    },
+  };
+  function one(c) {
+    const r = rng(c.seed);
+    (DRAW[c.w] || DRAW.hammer)(c, r, c.x * W(), c.y * H(), scale());
+  }
   function draw() {
     size();
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.clearRect(0, 0, W(), H());
     if (state.settings.theme !== "glass") return;
     for (const c of state.cracks) one(c);
   }
-  function add(x, y) {
-    if (state.cracks.length >= MAX) { crackle(.5); return; }
-    const c = { x: x / innerWidth, y: y / innerHeight, seed: (Math.random() * 2 ** 32) >>> 0, power: .8 + Math.random() * .5, at: Date.now() };
+  function add(x, y, extra = {}) {
+    const w = state.settings.weapon || "hammer";
+    if (state.cracks.length >= MAX) { Sfx.play(w, .5); return; }
+    const c = { w, x: x / W(), y: y / H(), seed: (Math.random() * 2 ** 32) >>> 0, power: .8 + Math.random() * .5, at: Date.now(), ...extra };
     state.cracks.push(c); save();
     one(c);
-    crackle(c.power);
-    if (state.settings.vibrate) try { navigator.vibrate?.([12, 20, 8, 15, 30]); } catch {}
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake");
+    Sfx.play(w, c.power);
+    const vib = { pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
+    if (state.settings.vibrate) try { navigator.vibrate?.(vib); } catch {}
+    if (w !== "knife" && w !== "torch" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.body.classList.remove("shake", "shake-big"); void document.body.offsetWidth;
+      document.body.classList.add(w === "rock" || w === "shotgun" ? "shake-big" : "shake");
     }
     updateCrackCount();
   }
-  // Çatırtı: art arda kısa, filtrelenmiş gürültü patlamaları + tiz cam şıngırtısı
-  function crackle(power = 1) {
-    if (!state.settings.sound) return;
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      audioCtx.resume?.();
-      const ac = audioCtx, now = ac.currentTime;
-      const len = Math.floor(ac.sampleRate * .5);
-      const buf = ac.createBuffer(1, len, ac.sampleRate), data = buf.getChannelData(0);
-      const pops = 18 + Math.floor(Math.random() * 14);
-      for (let i = 0; i < pops; i++) {
-        const t0 = Math.floor(Math.pow(Math.random(), 2.2) * len * .85);
-        const plen = 40 + Math.floor(Math.random() * 400);
-        const amp = (1 - t0 / len) * (.4 + Math.random() * .6);
-        for (let k = 0; k < plen && t0 + k < len; k++) data[t0 + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / (plen / 4));
-      }
-      const src = ac.createBufferSource(); src.buffer = buf;
-      const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
-      const g = ac.createGain(); g.gain.value = .55 * power;
-      src.connect(hp).connect(g).connect(ac.destination); src.start(now);
-      // Şıngırtı
-      [3150, 4720, 6280].forEach((f, i) => {
-        const o = ac.createOscillator(), og = ac.createGain();
-        o.type = "sine"; o.frequency.value = f * (.95 + Math.random() * .1);
-        og.gain.setValueAtTime(.0001, now);
-        og.gain.exponentialRampToValueAtTime(.05 / (i + 1), now + .005);
-        og.gain.exponentialRampToValueAtTime(.0001, now + .25 + Math.random() * .2);
-        o.connect(og).connect(ac.destination); o.start(now); o.stop(now + .5);
-      });
-    } catch {}
+  // Silecekle temizleme: bez soldan sağa geçer, arkasında cam pırıl pırıl kalır.
+  let wiping = false;
+  function wipe() {
+    if (wiping || !state.cracks.length) return toast("Cam zaten tertemiz ✨");
+    wiping = true;
+    Sfx.squeak();
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sponge = document.createElement("div");
+    sponge.className = "sponge"; sponge.textContent = "🧽";
+    document.body.appendChild(sponge);
+    const dur = reduce ? 1 : 900, t0 = performance.now();
+    (function step(t) {
+      const k = Math.min(1, (t - t0) / dur);
+      const e = 1 - (1 - k) ** 2;
+      cv.style.clipPath = `inset(0 0 0 ${e * 100}%)`;
+      sponge.style.transform = `translate(${e * (W() + 80) - 80}px, ${H() * .5 + Math.sin(k * Math.PI * 6) * H() * .3 - 40}px) rotate(${Math.sin(k * 30) * 15}deg)`;
+      if (k < 1) return requestAnimationFrame(step);
+      sponge.remove();
+      state.cracks = []; save(); draw(); updateCrackCount();
+      cv.style.clipPath = "";
+      wiping = false;
+      toast("Cam tertemiz ✨");
+    })(t0);
   }
   let rt;
   addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 120); });
-  return { draw, add };
+  return { draw, add, wipe };
 })();
 
-// Cam temada her dokunuş camı çatlatır (sürükleme tutamacı hariç).
-addEventListener("pointerdown", (e) => {
-  if (state.settings.theme !== "glass" || !e.isPrimary || e.button > 0) return;
-  if (e.target.closest(".handle")) return;
-  Cracks.add(e.clientX, e.clientY);
-}, { capture: true, passive: true });
+// ---------- Silah sesleri (Web Audio ile üretilir, dosya yok) ----------
+const Sfx = (() => {
+  function ac() { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); return audioCtx; }
+  function noise(a, dur, { type = "highpass", freq = 1800, q = .7, gain = .5, attack = .002, decay, sweep, at = 0 } = {}) {
+    const len = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = a.createBufferSource(); src.buffer = buf;
+    const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const now = a.currentTime + at;
+    if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, now + dur);
+    const g = a.createGain();
+    g.gain.setValueAtTime(.0001, now);
+    g.gain.exponentialRampToValueAtTime(gain, now + attack);
+    g.gain.exponentialRampToValueAtTime(.0001, now + (decay || dur));
+    src.connect(f).connect(g).connect(a.destination); src.start(now); src.stop(now + dur);
+  }
+  function tone(a, f0, f1, dur, gain, type = "sine", at = 0) {
+    const o = a.createOscillator(), g = a.createGain(), now = a.currentTime + at;
+    o.type = type; o.frequency.setValueAtTime(f0, now); o.frequency.exponentialRampToValueAtTime(f1, now + dur);
+    g.gain.setValueAtTime(.0001, now); g.gain.exponentialRampToValueAtTime(gain, now + .005); g.gain.exponentialRampToValueAtTime(.0001, now + dur);
+    o.connect(g).connect(a.destination); o.start(now); o.stop(now + dur + .02);
+  }
+  // Çatırtı: art arda kısa gürültü patlamaları + tiz cam şıngırtısı
+  function crackle(a, power = 1, len = .5) {
+    const n = Math.floor(a.sampleRate * len), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    const pops = Math.floor((18 + Math.random() * 14) * power);
+    for (let i = 0; i < pops; i++) {
+      const t0 = Math.floor(Math.pow(Math.random(), 2.2) * n * .85), pl = 40 + Math.floor(Math.random() * 400), amp = (1 - t0 / n) * (.4 + Math.random() * .6);
+      for (let k = 0; k < pl && t0 + k < n; k++) d[t0 + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / (pl / 4));
+    }
+    const src = a.createBufferSource(); src.buffer = buf;
+    const hp = a.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
+    const g = a.createGain(); g.gain.value = .55 * Math.min(1.3, power);
+    src.connect(hp).connect(g).connect(a.destination); src.start();
+    [3150, 4720, 6280].forEach((f, i) => tone(a, f * (.95 + Math.random() * .1), f, .25 + Math.random() * .2, .05 / (i + 1)));
+  }
+  function play(w, power = 1) {
+    if (!state.settings.sound) return;
+    try {
+      const a = ac();
+      switch (w) {
+        case "pistol":
+          noise(a, .25, { type: "lowpass", freq: 3000, sweep: 300, gain: .9, decay: .2 });
+          tone(a, 160, 40, .18, .5);
+          crackle(a, .5, .3); break;
+        case "shotgun":
+          noise(a, .5, { type: "lowpass", freq: 2200, sweep: 150, gain: 1, decay: .45 });
+          tone(a, 110, 30, .35, .7);
+          crackle(a, 1.4, .6); break;
+        case "knife":
+          noise(a, .35, { type: "bandpass", freq: 5000, q: 6, sweep: 9000, gain: .35, attack: .04, decay: .34 });
+          tone(a, 7000, 7600, .3, .02, "triangle"); break;
+        case "rock":
+          tone(a, 90, 35, .3, .6);
+          crackle(a, 1.6, .8); break;
+        case "fist":
+          tone(a, 120, 45, .18, .7);
+          noise(a, .1, { type: "lowpass", freq: 600, gain: .5, decay: .09 });
+          crackle(a, .6, .4); break;
+        case "torch":
+          noise(a, .8, { type: "lowpass", freq: 400, sweep: 1600, gain: .45, attack: .15, decay: .78 });
+          for (let i = 0; i < 6; i++) noise(a, .03, { type: "highpass", freq: 3000, gain: .2, at: .1 + Math.random() * .6 });
+          break;
+        default: crackle(a, power);
+      }
+    } catch {}
+  }
+  function squeak() {
+    if (!state.settings.sound) return;
+    try {
+      const a = ac();
+      for (let i = 0; i < 4; i++) {
+        tone(a, 1400 + i * 90, 1900 + i * 60, .16, .06, "sine", i * .2);
+        noise(a, .2, { type: "bandpass", freq: 2500, q: 2, gain: .08, attack: .05, decay: .19, at: i * .2 });
+      }
+    } catch {}
+  }
+  return { play, squeak };
+})();
+
+// ---------- Silah çubuğu ----------
+(() => {
+  const bar = $("#weapons");
+  bar.innerHTML = WEAPONS.map((w) => `<button type="button" data-weapon="${w.id}" title="${w.name}${w.hint ? " (" + w.hint + ")" : ""}" aria-label="${w.name}">${w.icon}</button>`).join("")
+    + `<span class="sep" aria-hidden="true"></span><button type="button" id="btnWipe" title="Camı temizle" aria-label="Camı temizle">🧽</button>`;
+  function sync() {
+    const cur = state.settings.weapon || "hammer";
+    bar.querySelectorAll("[data-weapon]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === cur)));
+    document.documentElement.dataset.weapon = cur;
+  }
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-weapon]");
+    if (b) {
+      state.settings.weapon = b.dataset.weapon; save(); sync();
+      const w = WEAPONS.find((x) => x.id === b.dataset.weapon);
+      toast(`${w.icon} ${w.name}${w.hint ? " · " + w.hint : ""}`);
+    }
+  });
+  $("#btnWipe").onclick = () => Cracks.wipe();
+  sync();
+})();
+
+// Cam temada her dokunuş camı çatlatır (sürükleme tutamacı ve silah çubuğu hariç).
+// Bıçak, parmağın kaydığı yol boyunca çizik bırakır.
+(() => {
+  let knife = null;
+  addEventListener("pointerdown", (e) => {
+    if (state.settings.theme !== "glass" || !e.isPrimary || e.button > 0) return;
+    if (e.target.closest(".handle, .weapons, .sponge")) return;
+    if ((state.settings.weapon || "hammer") === "knife") { knife = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
+    Cracks.add(e.clientX, e.clientY);
+  }, { capture: true, passive: true });
+  const endKnife = (e) => {
+    if (!knife || e.pointerId !== knife.id) return;
+    let { x, y } = knife, x2 = e.clientX, y2 = e.clientY;
+    knife = null;
+    if (Math.hypot(x2 - x, y2 - y) < 25) {
+      // Dokunma: rastgele yönde kısa bir çizik
+      const a = Math.random() * Math.PI * 2, l = 60 + Math.random() * 80;
+      x -= Math.cos(a) * l / 2; y -= Math.sin(a) * l / 2; x2 = x + Math.cos(a) * l; y2 = y + Math.sin(a) * l;
+    }
+    Cracks.add(x, y, { x2: x2 / innerWidth, y2: y2 / innerHeight });
+  };
+  addEventListener("pointerup", endKnife, true);
+  addEventListener("pointercancel", (e) => { if (knife && e.pointerId === knife.id) knife = null; }, true);
+})();
 
 // ---------- Sürükleyerek sıralama ----------
 (() => {

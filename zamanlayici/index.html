@@ -41,6 +41,8 @@
     <section id="tasks" class="tasks" aria-live="polite"></section>
   </main>
 
+  <div id="weapons" class="weapons" role="toolbar" aria-label="Silahlar" hidden></div>
+
   <button id="btnCreate" class="fab" type="button">
     <span class="plus" aria-hidden="true">＋</span> Görev oluştur
   </button>
@@ -127,14 +129,14 @@
         <button type="button" data-theme-pick="light">☀️ Açık</button>
         <button type="button" data-theme-pick="glass">🪟 Cam</button>
       </div>
-      <p class="hint" id="glassHint">Cam temada ekrana her dokunuşta cam çatlar ve çatlaklar kalıcıdır.</p>
+      <p class="hint" id="glassHint">Cam temada alttaki çubuktan bir silah seç; ekrana her dokunuş iz bırakır ve izler kalıcıdır. 🧽 ile cam temizlenir.</p>
     </div>
     <label class="switch"><input id="sSound" type="checkbox"><span>Ses <small>Süre dolunca bip ve cam çatırtısı</small></span></label>
     <label class="switch"><input id="sVibrate" type="checkbox"><span>Titreşim</span></label>
     <div class="actions">
       <span class="crack-count" id="crackCount"></span>
       <span class="spacer"></span>
-      <button type="button" id="btnRepair" class="ghost">🛠️ Camı değiştir</button>
+      <button type="button" id="btnRepair" class="ghost">🧽 Camı temizle</button>
     </div>
   </dialog>
 

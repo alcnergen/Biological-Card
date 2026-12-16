@@ -23,6 +23,6 @@ Tamamen tarayıcıda çalışır (sunucu yok), veriler cihazdaki `localStorage`'
 GitHub Pages `master` dalından yayınlanır: https://alcnergen.github.io/Biological-Card/zamanlayici/
 
 ## Ayarlar (⚙️)
-- **Tema:** Koyu, Açık veya **Cam**. Cam temada ekrana her dokunuşta cam çatırdayarak çatlar; çatlaklar kalıcıdır ve uygulamayı yeniden açınca da yerinde durur. **Camı değiştir** ile sıfırlanır.
+- **Tema:** Koyu, Açık veya **Cam**. Cam temada alttaki çubuktan silah seçilir: 🔨 çekiç, 🔫 tabanca, 💥 pompalı, 🔪 bıçak (sürükleyerek çizik), 🪨 taş, 👊 yumruk, 🔥 alev. Her birinin izi, sesi ve titreşimi farklıdır; izler kalıcıdır. 🧽 **Camı temizle** ile silinir.
 - **Ses** ve **titreşim** açılıp kapatılabilir.
 - Kayıtlar ekranında son 7 günün grafiği; kartları sol üstteki ⠿ tutamacından sürükleyerek sıralayabilirsin.
