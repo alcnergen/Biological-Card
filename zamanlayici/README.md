@@ -23,7 +23,7 @@ Tamamen tarayıcıda çalışır (sunucu yok), veriler cihazdaki `localStorage`'
 GitHub Pages `master` dalından yayınlanır: https://alcnergen.github.io/Biological-Card/zamanlayici/
 
 ## Ayarlar (⚙️)
-- **Tema:** Koyu, Açık veya **Cam**. Cam temada alttaki çubuktan silah seçilir: 🔨 çekiç, 🔫 tabanca, 💦 su, 💥 pompalı, 🔪 bıçak (sürükleyerek çizik), 🪨 taş, 👊 yumruk, 🔥 alev. Her birinin izi, sesi ve titreşimi farklıdır; izler kalıcıdır. 🧽 sünger yalnız su ve isi siler; çatlak ve çizikler camın içindedir, **🔧** ile cam değişir.
+- **Tema:** Koyu, Açık veya **Cam**. Cam temada alttaki çubuktan silah seçilir: 🔨 çekiç, 🔫 tabanca, 💦 su, 💥 pompalı, 🔪 bıçak (sürükleyerek çizik; bıçak geçtiği yolu kalıcı kazır), 🪨 taş, 👊 yumruk, 🔥 alev. Her birinin izi, sesi ve titreşimi farklıdır; izler kalıcıdır. 🧽 sünger yalnız su ve isi siler; çatlak ve çizikler camın içindedir, **🔧** ile cam değişir.
 - **Ses** ve **titreşim** açılıp kapatılabilir. Android'de titreşim API'si kullanılır. iPhone'da Safari titreşime izin vermez; onun yerine iOS 18 ve sonrasında sistemin dokunsal tıkları kullanılır (yalnız dokunma anında çalışır).
 - **Su (💦)** iPhone gibi suya dayanıklı bir cama sıkılmış gibi davranır: ekrana hasar vermez, titreşmez. Yağ iten cam yüzeyde küçük boncuk damlalar oluşur, yalnız iri olanlar biraz kayar. Damlalar birkaç dakikada kuruyup kaybolur.
 - Kayıtlar ekranında son 7 günün grafiği; kartları sol üstteki ⠿ tutamacından sürükleyerek sıralayabilirsin.

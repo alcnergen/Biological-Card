@@ -855,24 +855,43 @@ const Cracks = (() => {
       }
     },
     knife(c, r, x, y) {
-      const x2 = c.x2 * W(), y2 = c.y2 * H();
-      const dx = x2 - x, dy = y2 - y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      // Bıçak, ucunun geçtiği yolu kazır. Yol sabit aralıklarla örneklenir ve her noktanın
+      // pürüzü konumuna bağlı tohumdan gelir: çizik uzadıkça önceki kısmı hiç değişmez.
+      const raw = c.pts ? c.pts.map(([u, v]) => [u * W(), v * H()]) : [[x, y], [c.x2 * W(), c.y2 * H()]];
+      const STEP = 7, P = [raw[0]];
+      let carry = 0;
+      for (let i = 1; i < raw.length; i++) {
+        let [ax, ay] = raw[i - 1]; const [bx, by] = raw[i], d = Math.hypot(bx - ax, by - ay);
+        if (!d) continue;
+        let pos = STEP - carry;
+        while (pos <= d) { P.push([ax + (bx - ax) * pos / d, ay + (by - ay) * pos / d]); pos += STEP; }
+        carry = d - (pos - STEP);
+      }
+      if (P.length < 2) return;
+      const N = P.map((_, k) => {
+        const [ax, ay] = P[Math.max(0, k - 2)], [bx, by] = P[Math.min(P.length - 1, k + 2)];
+        const l = Math.hypot(bx - ax, by - ay) || 1; return [-(by - ay) / l, (bx - ax) / l];
+      });
+      const h = (i, k) => { let v = (c.seed ^ Math.imul(i + 1, 374761393) ^ Math.imul(k + 1, 668265263)) >>> 0; v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
       const lines = 2 + Math.floor(r() * 3);
       for (let i = 0; i < lines; i++) {
         const off = (i - lines / 2) * (1.6 + r() * 1.5), p = new Path2D();
-        const t0 = r() * .08, t1 = 1 - r() * .1, segs = Math.max(4, Math.floor(len / 14));
-        for (let k = 0; k <= segs; k++) {
-          const t = t0 + (t1 - t0) * k / segs, j = (r() - .5) * 1.4;
-          const px = x + dx * t + nx * (off + j), py = y + dy * t + ny * (off + j);
-          k ? p.lineTo(px, py) : p.moveTo(px, py);
+        // Yan çizgiler yol boyunca yer yer kesilir (bıçak ağzı cama her yerde aynı değmez)
+        let on = false;
+        for (let k = 0; k < P.length; k++) {
+          const skip = i > 0 && h(i + 50, k >> 2) < .18, j = (h(i, k) - .5) * 1.4;
+          if (skip || k < 1 + Math.floor(h(i + 90, 0) * 2)) { on = false; continue; }
+          const px = P[k][0] + N[k][0] * (off + j), py = P[k][1] + N[k][1] * (off + j);
+          on ? p.lineTo(px, py) : p.moveTo(px, py); on = true;
         }
         stroke(p, i === 0 ? 1.3 : .6, i === 0 ? .85 : .5);
       }
       // Kenardan sıçrayan küçük kıymıklar
-      for (let i = 0; i < len / 22; i++) {
-        const t = r(), px = x + dx * t, py = y + dy * t, side = r() < .5 ? -1 : 1, l = 1 + r() * 3;
-        const ux = dx / len, uy = dy / len, k = (r() - .5) * 3;
-        const p = new Path2D(); p.moveTo(px, py); p.lineTo(px + nx * side * l + ux * k, py + ny * side * l + uy * k);
+      for (let k = 1; k < P.length; k++) {
+        if (h(200, k) > .32) continue;
+        const [px, py] = P[k], [nx, ny] = N[k], side = h(201, k) < .5 ? -1 : 1, l = 1 + h(202, k) * 3;
+        const ux = ny, uy = -nx, q = (h(203, k) - .5) * 3;
+        const p = new Path2D(); p.moveTo(px, py); p.lineTo(px + nx * side * l - ux * q, py + ny * side * l - uy * q);
         stroke(p, .4, .35);
       }
     },
@@ -1689,11 +1708,13 @@ const Weapons = (() => {
   // Bıçak: sürükledikçe canlı çizik, bırakınca kalıcı
   function knifeStart(g) {
     g.mode = "knife";
-    g.c = Cracks.mark("knife", g.x0, g.y0, { x2: g.x0 / innerWidth, y2: g.y0 / innerHeight });
+    g.c = Cracks.mark("knife", g.x0, g.y0, { x2: g.x0 / innerWidth, y2: g.y0 / innerHeight, pts: [[g.x0 / innerWidth, g.y0 / innerHeight]] });
     const pv = Cracks.hold(g.c); g.stops.push(pv.stop);
     g.finish = (cancel) => {
       let { x0: x, y0: y, x: x2, y: y2 } = g;
-      if (Math.hypot(x2 - x, y2 - y) < 25) {
+      const moved = g.c.pts.reduce((m, [u, v]) => Math.max(m, Math.hypot(u * innerWidth - x, v * innerHeight - y)), 0);
+      if (moved < 25) {
+        delete g.c.pts;
         // Dokunma: rastgele yönde kısa bir çizik
         const a = Math.random() * Math.PI * 2, l = 60 + Math.random() * 80;
         x -= Math.cos(a) * l / 2; y -= Math.sin(a) * l / 2; x2 = x + Math.cos(a) * l; y2 = y + Math.sin(a) * l;
@@ -1705,6 +1726,10 @@ const Weapons = (() => {
     };
   }
   function knifeMove(g) {
+    // Yolu kaydet: çizik bıçağın geçtiği yerde kalır, sonradan taşınamaz
+    const pts = g.c.pts, [lx, ly] = pts[pts.length - 1];
+    if (pts.length < 600 && Math.hypot(g.x - lx * innerWidth, g.y - ly * innerHeight) >= 4)
+      pts.push([+(g.x / innerWidth).toFixed(4), +(g.y / innerHeight).toFixed(4)]);
     g.c.x2 = g.x / innerWidth; g.c.y2 = g.y / innerHeight;
     if (!g.scraped && Math.hypot(g.x - g.x0, g.y - g.y0) > 25) { g.scraped = true; Sfx.play("knife", 1); }
     if (!reduce() && Math.random() < .35) Particles.spark(g.x, g.y, 200, null, "255,255,255");
