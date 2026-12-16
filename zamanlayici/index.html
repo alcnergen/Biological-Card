@@ -13,8 +13,10 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
+  <script>try{document.documentElement.dataset.theme=(JSON.parse(localStorage.getItem("aralik.v1"))||{}).settings?.theme||"dark"}catch{}</script>
 </head>
 <body>
+  <canvas id="cracks" aria-hidden="true"></canvas>
   <header class="top">
     <div class="brand">
       <img src="icon.svg" alt="" width="32" height="32">
@@ -26,6 +28,7 @@
     <div class="top-actions">
       <button id="btnNotify" class="ghost" type="button" title="Bildirim izni">🔔 <span>Bildirimleri aç</span></button>
       <button id="btnLog" class="ghost" type="button" title="Tüm kayıtlar">📜 <span>Kayıtlar</span></button>
+      <button id="btnSettings" class="ghost" type="button" title="Ayarlar">⚙️ <span>Ayarlar</span></button>
     </div>
   </header>
 
@@ -99,11 +102,39 @@
       <button type="button" class="ghost icon" data-close aria-label="Kapat">✕</button>
     </div>
     <div id="stats" class="stats"></div>
+    <div class="chart-box">
+      <span class="label">Son 7 gün · sıfırlama ve süre dolma</span>
+      <div id="chart" class="chart"></div>
+    </div>
     <ol id="logList" class="log"></ol>
     <div class="actions">
       <button type="button" id="btnCsv" class="ghost">CSV indir</button>
       <span class="spacer"></span>
       <button type="button" id="btnClearLog" class="danger ghost">Kayıtları temizle</button>
+    </div>
+  </dialog>
+
+  <!-- Ayarlar -->
+  <dialog id="dlgSettings" class="sheet">
+    <div class="log-head">
+      <h2>Ayarlar</h2>
+      <button type="button" class="ghost icon" data-close aria-label="Kapat">✕</button>
+    </div>
+    <div class="field">
+      <span class="label">Tema</span>
+      <div id="themes" class="seg" role="radiogroup">
+        <button type="button" data-theme-pick="dark">🌙 Koyu</button>
+        <button type="button" data-theme-pick="light">☀️ Açık</button>
+        <button type="button" data-theme-pick="glass">🪟 Cam</button>
+      </div>
+      <p class="hint" id="glassHint">Cam temada ekrana her dokunuşta cam çatlar ve çatlaklar kalıcıdır.</p>
+    </div>
+    <label class="switch"><input id="sSound" type="checkbox"><span>Ses <small>Süre dolunca bip ve cam çatırtısı</small></span></label>
+    <label class="switch"><input id="sVibrate" type="checkbox"><span>Titreşim</span></label>
+    <div class="actions">
+      <span class="crack-count" id="crackCount"></span>
+      <span class="spacer"></span>
+      <button type="button" id="btnRepair" class="ghost">🛠️ Camı değiştir</button>
     </div>
   </dialog>
 

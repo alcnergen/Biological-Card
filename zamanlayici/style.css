@@ -172,3 +172,69 @@ input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transpare
   background: #fff; color: #111; padding: 10px 16px; border-radius: 12px; font-weight: 600; z-index: 20;
   box-shadow: 0 10px 30px rgba(0,0,0,.4); max-width: calc(100vw - 32px); text-align: center;
 }
+
+/* ---------- Temalar ---------- */
+:root[data-theme=light] {
+  --bg: #f3f4f7; --panel: #ffffff; --panel-2: #eef0f4; --line: #dde1e8;
+  --text: #14171d; --muted: #5d6573; --accent: #10b981; --danger: #dc2626;
+  color-scheme: light;
+}
+:root[data-theme=light] button.primary, :root[data-theme=light] .fab { color: #fff; }
+:root[data-theme=light] .toast { background: #14171d; color: #fff; }
+:root[data-theme=light] .card { box-shadow: 0 1px 2px rgba(20,23,29,.06), 0 8px 24px rgba(20,23,29,.05); }
+
+:root[data-theme=glass] {
+  --bg: #0b1020; --panel: rgba(255,255,255,.07); --panel-2: rgba(255,255,255,.09); --line: rgba(255,255,255,.18);
+  --text: #f4f7ff; --muted: #b3bdd6; --accent: #7dd3fc;
+}
+:root[data-theme=glass] body {
+  background:
+    radial-gradient(40vmax 40vmax at 10% 10%, rgba(125,211,252,.35), transparent 60%),
+    radial-gradient(45vmax 45vmax at 90% 30%, rgba(244,114,182,.28), transparent 60%),
+    radial-gradient(50vmax 50vmax at 40% 100%, rgba(167,139,250,.32), transparent 60%),
+    #0b1020;
+  background-attachment: fixed;
+}
+:root[data-theme=glass] .card,
+:root[data-theme=glass] dialog.sheet,
+:root[data-theme=glass] .top-actions button {
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 10px 30px rgba(0,0,0,.25);
+}
+:root[data-theme=glass] dialog.sheet { background: rgba(20,26,46,.6); }
+:root[data-theme=glass] .fab { background: rgba(255,255,255,.85); color: #0b1020; backdrop-filter: blur(10px); }
+:root[data-theme=glass] button.primary { color: #062033; }
+
+/* Çatlak katmanı: dokunuşları engellemez, her şeyin üstünde durur */
+#cracks { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 50; display: none; }
+:root[data-theme=glass] #cracks { display: block; }
+.shake { animation: shake .18s linear; }
+@keyframes shake { 25% { transform: translate(2px,-1px); } 50% { transform: translate(-2px,1px); } 75% { transform: translate(1px,1px); } }
+@media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+
+/* Ayarlar */
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--panel-2); padding: 4px; border-radius: 14px; }
+.seg button { border: 0; background: transparent; padding: 10px 6px; border-radius: 10px; min-height: 44px; }
+.seg button[aria-checked=true] { background: var(--panel); box-shadow: 0 1px 4px rgba(0,0,0,.25); font-weight: 650; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.crack-count { color: var(--muted); font-size: 13px; }
+
+/* Grafik */
+.chart-box { margin: 0 0 14px; }
+.chart { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 6px; align-items: end; height: 120px; }
+.chart .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.chart .bars { display: flex; gap: 3px; align-items: flex-end; height: 86px; width: 100%; justify-content: center; }
+.chart .bar { width: min(14px, 40%); border-radius: 5px 5px 2px 2px; min-height: 3px; background: var(--accent); transition: height .3s ease; }
+.chart .bar.due { background: #fbbf24; }
+.chart .n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart .d { font-size: 12px; color: var(--muted); }
+.chart .col.today .d { color: var(--text); font-weight: 650; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 5px; vertical-align: -1px; }
+.legend i.due { background: #fbbf24; }
+
+/* Sürükle bırak */
+.handle { border: 0; background: transparent; color: var(--muted); padding: 6px 4px; margin: -6px 0 -6px -6px; font-size: 18px; line-height: 1; cursor: grab; touch-action: none; min-width: 32px; min-height: 32px; }
+.card.dragging { opacity: .85; transform: scale(1.02); box-shadow: 0 18px 40px rgba(0,0,0,.4); z-index: 3; cursor: grabbing; }
+body.reordering { user-select: none; -webkit-user-select: none; }

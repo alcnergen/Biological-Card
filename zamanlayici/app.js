@@ -24,9 +24,14 @@ let state = load();
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE));
-    if (d && Array.isArray(d.tasks) && Array.isArray(d.logs)) return d;
+    if (d && Array.isArray(d.tasks) && Array.isArray(d.logs)) return withDefaults(d);
   } catch {}
-  return { tasks: [], logs: [] };
+  return withDefaults({ tasks: [], logs: [] });
+}
+function withDefaults(d) {
+  d.settings = { theme: "dark", sound: true, vibrate: true, ...(d.settings || {}) };
+  if (!Array.isArray(d.cracks)) d.cracks = [];
+  return d;
 }
 function save() { localStorage.setItem(STORE, JSON.stringify(state)); }
 
@@ -94,6 +99,7 @@ async function notify(title, body, tag) {
 
 let audioCtx = null;
 function beep() {
+  if (!state.settings.sound) return;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     const now = audioCtx.currentTime;
@@ -108,7 +114,7 @@ function beep() {
     });
   } catch {}
 }
-function vibrate() { try { navigator.vibrate?.([300, 120, 300, 120, 600]); } catch {}}
+function vibrate() { if (!state.settings.vibrate) return; try { navigator.vibrate?.([300, 120, 300, 120, 600]); } catch {}}
 
 // ---------- Zamanlayıcı döngüsü ----------
 function checkDue() {
@@ -242,7 +248,7 @@ function buildCard(t) {
   el.className = "card";
   el.dataset.id = t.id;
   el.innerHTML = `
-    <div class="card-head"><span class="emoji"></span><span class="name"></span><span class="target"></span></div>
+    <div class="card-head"><button type="button" class="handle" aria-label="Sürükleyerek sırala" title="Sürükleyerek sırala">⠿</button><span class="emoji"></span><span class="name"></span><span class="target"></span></div>
     <div class="ring-wrap">
       <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
         <circle class="track" cx="60" cy="60" r="${R}" fill="none" stroke-width="9"/>
@@ -429,6 +435,7 @@ function renderLog() {
     [dues.length, "Bildirim (süre doldu)"],
   ].map(([v, k]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("");
 
+  renderChart(logs);
   const list = $("#logList");
   const items = logs.slice(-400).reverse();
   if (!items.length) { list.innerHTML = `<li class="none">Henüz kayıt yok</li>`; return; }
@@ -438,11 +445,30 @@ function renderLog() {
     else if (l.type === "due") detail = `${l.cycle}. periyot · ${human(l.elapsed)}`;
     else if (l.type === "pause" || l.type === "resume") detail = fmt(l.elapsed || 0);
     else if (l.type === "create" || l.type === "edit") detail = `Hedef ${human(l.target || 0)}`;
-    const who = logFilter ? "" : `${l.emoji} ${l.name} · `;
+    const who = logFilter ? "" : `${l.emoji} ${l.name}` + (detail ? " · " : "");
     return `<li><span class="ico">${ICON[l.type] || "•"}</span>
       <span class="what"><b>${esc(LABEL[l.type] || l.type)}</b><small>${esc(who + detail)}</small></span>
       <time datetime="${new Date(l.at).toISOString()}">${esc(dateTime(l.at))}</time></li>`;
   }).join("");
+}
+
+function renderChart(logs) {
+  const days = [];
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today); d.setDate(d.getDate() - i);
+    const from = d.getTime(), to = from + 86400000;
+    const inDay = logs.filter((l) => l.at >= from && l.at < to);
+    days.push({ d, today: i === 0, resets: inDay.filter((l) => l.type === "reset").length, dues: inDay.filter((l) => l.type === "due").length });
+  }
+  const max = Math.max(1, ...days.flatMap((x) => [x.resets, x.dues]));
+  $("#chart").innerHTML = days.map((x) => `
+    <div class="col${x.today ? " today" : ""}" title="${esc(x.d.toLocaleDateString("tr-TR", { day: "numeric", month: "long" }))}: ${x.resets} sıfırlama, ${x.dues} süre doldu">
+      <span class="n">${x.resets || x.dues ? `${x.resets}/${x.dues}` : ""}</span>
+      <div class="bars"><i class="bar" style="height:${(x.resets / max) * 100}%"></i><i class="bar due" style="height:${(x.dues / max) * 100}%"></i></div>
+      <span class="d">${esc(x.d.toLocaleDateString("tr-TR", { weekday: "short" }))}</span>
+    </div>`).join("") + "";
+  if (!$(".legend")) $("#chart").insertAdjacentHTML("afterend", `<div class="legend"><span><i></i>Sıfırlama</span><span><i class="due"></i>Süre doldu</span></div>`);
 }
 
 $("#btnCsv").onclick = () => {
@@ -464,6 +490,207 @@ $("#btnCreate").onclick = () => openTaskDialog();
 $("#btnLog").onclick = () => openLog();
 $("#btnNotify").onclick = askNotify;
 
+// ---------- Ayarlar ----------
+const dlgSettings = $("#dlgSettings");
+function applyTheme() {
+  const th = state.settings.theme;
+  document.documentElement.dataset.theme = th;
+  document.querySelector('meta[name="theme-color"]').content = th === "light" ? "#f3f4f7" : th === "glass" ? "#0b1020" : "#0f1115";
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === th)));
+  $("#glassHint").hidden = th !== "glass";
+  updateCrackCount();
+  Cracks.draw();
+}
+function updateCrackCount() {
+  const n = state.cracks.length;
+  $("#crackCount").textContent = state.settings.theme === "glass" ? (n ? `${n} çatlak` : "Cam sağlam") : "";
+  $("#btnRepair").hidden = state.settings.theme !== "glass" || !n;
+}
+document.querySelectorAll("[data-theme-pick]").forEach((b) => {
+  b.setAttribute("role", "radio");
+  b.onclick = () => { state.settings.theme = b.dataset.themePick; save(); applyTheme(); };
+});
+$("#sSound").onchange = (e) => { state.settings.sound = e.target.checked; save(); };
+$("#sVibrate").onchange = (e) => { state.settings.vibrate = e.target.checked; save(); };
+$("#btnRepair").onclick = () => {
+  if (!confirm("Cam yenisiyle değiştirilsin mi? Tüm çatlaklar silinir.")) return;
+  state.cracks = []; save(); Cracks.draw(); updateCrackCount(); toast("Yeni cam takıldı ✨");
+};
+$("#btnSettings").onclick = () => {
+  $("#sSound").checked = state.settings.sound;
+  $("#sVibrate").checked = state.settings.vibrate;
+  applyTheme();
+  dlgSettings.showModal();
+};
+
+// ---------- Cam çatlakları ----------
+// Her çatlak, ekran oranına göre konumu ve bir tohumla saklanır; böylece yeniden
+// çizildiğinde (dönme, yeniden açma) birebir aynı görünür. Kalıcıdır: "Camı değiştir"e kadar.
+const Cracks = (() => {
+  const cv = $("#cracks"), ctx = cv.getContext("2d");
+  const MAX = 160;
+  function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+  function size() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function stroke(path, w, a) {
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = `rgba(0,0,0,${a * 0.5})`; ctx.lineWidth = w + 1.2; ctx.stroke(path);
+    ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = w; ctx.stroke(path);
+  }
+  function one(c) {
+    const r = rng(c.seed);
+    const x = c.x * innerWidth, y = c.y * innerHeight;
+    const reach = (90 + r() * 120) * c.power * Math.min(1.4, Math.max(.7, Math.min(innerWidth, innerHeight) / 420));
+    const rays = 7 + Math.floor(r() * 7);
+    const ends = [];
+    // Işınsal çatlaklar
+    for (let i = 0; i < rays; i++) {
+      const ang = (i / rays) * Math.PI * 2 + (r() - .5) * .6;
+      const len = reach * (.45 + r() * .75);
+      const p = new Path2D(); p.moveTo(x, y);
+      let px = x, py = y, a = ang, steps = 6 + Math.floor(r() * 6);
+      const pts = [];
+      for (let k = 1; k <= steps; k++) {
+        a += (r() - .5) * .45;
+        const d = len / steps;
+        px += Math.cos(a) * d; py += Math.sin(a) * d;
+        p.lineTo(px, py); pts.push([px, py, a]);
+        // Dallanma
+        if (k > 1 && r() < .28) {
+          const b = new Path2D(); b.moveTo(px, py);
+          let bx = px, by = py, ba = a + (r() < .5 ? -1 : 1) * (.4 + r() * .6);
+          const bs = 2 + Math.floor(r() * 4), bl = d * (1 + r());
+          for (let j = 0; j < bs; j++) { ba += (r() - .5) * .5; bx += Math.cos(ba) * bl / bs * 2; by += Math.sin(ba) * bl / bs * 2; b.lineTo(bx, by); }
+          stroke(b, .6, .5);
+        }
+      }
+      stroke(p, 1.1 - (i % 3) * .2, .75);
+      ends.push(pts);
+    }
+    // Örümcek ağı halkaları: komşu ışınları kıvrık parçalarla bağlar
+    const rings = 2 + Math.floor(r() * 3);
+    for (let ri = 1; ri <= rings; ri++) {
+      for (let i = 0; i < ends.length; i++) {
+        if (r() < .35) continue;
+        const A = ends[i], B = ends[(i + 1) % ends.length];
+        const ia = Math.min(A.length - 1, Math.floor(A.length * ri / (rings + 1.5)));
+        const ib = Math.min(B.length - 1, Math.floor(B.length * ri / (rings + 1.5) + (r() - .5) * 2));
+        if (ib < 0) continue;
+        const p = new Path2D(); p.moveTo(A[ia][0], A[ia][1]);
+        const mx = (A[ia][0] + B[ib][0]) / 2 + (r() - .5) * 10, my = (A[ia][1] + B[ib][1]) / 2 + (r() - .5) * 10;
+        p.quadraticCurveTo(mx, my, B[ib][0], B[ib][1]);
+        stroke(p, .7, .55);
+      }
+    }
+    // Darbe noktası: ezilmiş cam
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 16 * c.power);
+    g.addColorStop(0, "rgba(255,255,255,.75)"); g.addColorStop(.5, "rgba(255,255,255,.22)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 16 * c.power, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 14; i++) {
+      const a = r() * Math.PI * 2, d = r() * 12 * c.power;
+      const p = new Path2D(); p.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      p.lineTo(x + Math.cos(a + .9) * (d + 4), y + Math.sin(a + .9) * (d + 4));
+      stroke(p, .5, .6);
+    }
+  }
+  function draw() {
+    size();
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (state.settings.theme !== "glass") return;
+    for (const c of state.cracks) one(c);
+  }
+  function add(x, y) {
+    if (state.cracks.length >= MAX) { crackle(.5); return; }
+    const c = { x: x / innerWidth, y: y / innerHeight, seed: (Math.random() * 2 ** 32) >>> 0, power: .8 + Math.random() * .5, at: Date.now() };
+    state.cracks.push(c); save();
+    one(c);
+    crackle(c.power);
+    if (state.settings.vibrate) try { navigator.vibrate?.([12, 20, 8, 15, 30]); } catch {}
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake");
+    }
+    updateCrackCount();
+  }
+  // Çatırtı: art arda kısa, filtrelenmiş gürültü patlamaları + tiz cam şıngırtısı
+  function crackle(power = 1) {
+    if (!state.settings.sound) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx.resume?.();
+      const ac = audioCtx, now = ac.currentTime;
+      const len = Math.floor(ac.sampleRate * .5);
+      const buf = ac.createBuffer(1, len, ac.sampleRate), data = buf.getChannelData(0);
+      const pops = 18 + Math.floor(Math.random() * 14);
+      for (let i = 0; i < pops; i++) {
+        const t0 = Math.floor(Math.pow(Math.random(), 2.2) * len * .85);
+        const plen = 40 + Math.floor(Math.random() * 400);
+        const amp = (1 - t0 / len) * (.4 + Math.random() * .6);
+        for (let k = 0; k < plen && t0 + k < len; k++) data[t0 + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / (plen / 4));
+      }
+      const src = ac.createBufferSource(); src.buffer = buf;
+      const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
+      const g = ac.createGain(); g.gain.value = .55 * power;
+      src.connect(hp).connect(g).connect(ac.destination); src.start(now);
+      // Şıngırtı
+      [3150, 4720, 6280].forEach((f, i) => {
+        const o = ac.createOscillator(), og = ac.createGain();
+        o.type = "sine"; o.frequency.value = f * (.95 + Math.random() * .1);
+        og.gain.setValueAtTime(.0001, now);
+        og.gain.exponentialRampToValueAtTime(.05 / (i + 1), now + .005);
+        og.gain.exponentialRampToValueAtTime(.0001, now + .25 + Math.random() * .2);
+        o.connect(og).connect(ac.destination); o.start(now); o.stop(now + .5);
+      });
+    } catch {}
+  }
+  let rt;
+  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 120); });
+  return { draw, add };
+})();
+
+// Cam temada her dokunuş camı çatlatır (sürükleme tutamacı hariç).
+addEventListener("pointerdown", (e) => {
+  if (state.settings.theme !== "glass" || !e.isPrimary || e.button > 0) return;
+  if (e.target.closest(".handle")) return;
+  Cracks.add(e.clientX, e.clientY);
+}, { capture: true, passive: true });
+
+// ---------- Sürükleyerek sıralama ----------
+(() => {
+  let drag = null;
+  $("#tasks").addEventListener("pointerdown", (e) => {
+    const h = e.target.closest(".handle");
+    if (!h) return;
+    e.preventDefault();
+    const card = h.closest(".card");
+    drag = { card, id: e.pointerId };
+    h.setPointerCapture(e.pointerId);
+    card.classList.add("dragging");
+    document.body.classList.add("reordering");
+  });
+  addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const over = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.(".card")).find((c) => c && c !== drag.card);
+    if (!over) return;
+    const cards = [...$("#tasks").children];
+    const after = cards.indexOf(drag.card) < cards.indexOf(over);
+    $("#tasks").insertBefore(drag.card, after ? over.nextSibling : over);
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.card.classList.remove("dragging");
+    document.body.classList.remove("reordering");
+    const order = [...document.querySelectorAll("#tasks .card")].map((c) => c.dataset.id);
+    state.tasks.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    save();
+    drag = null;
+  };
+  addEventListener("pointerup", end);
+  addEventListener("pointercancel", end);
+})();
+
 let toastTimer;
 function toast(msg) {
   const el = $("#toast");
@@ -476,5 +703,6 @@ function toast(msg) {
 window.addEventListener("storage", (e) => { if (e.key === STORE) { state = load(); render(); } });
 
 updateNotifyBtn();
+applyTheme();
 render();
 tick();
