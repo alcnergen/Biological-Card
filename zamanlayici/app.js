@@ -526,15 +526,16 @@ function applyTheme() {
   if (applyTheme.last !== th) {
     // Güvenli başlangıç: cam temaya her girişte (ve uygulama her açıldığında) ✋ Kullan modu
     if (th === "glass" && state.settings.weapon !== "hand") { state.settings.weapon = "hand"; save(); }
-    applyTheme.last = th; Cracks.draw(); Screen.draw(); Weapons?.sync();
+    applyTheme.last = th; Cracks.draw(); Screen.draw(); try { Crease.draw(); } catch {} Weapons?.sync();
   }
 }
 function updateCrackCount() {
   const n = state.cracks.length;
   const pct = Math.min(100, Math.round((state.damage || 0) / STAGE_AT[2] * 100));
-  $("#crackCount").textContent = state.settings.theme === "glass" ? `${n ? n + " iz" : "Cam temiz"} · ekran hasarı %${pct}` : "";
+  const fold = state.crease?.n ? ` · katlama izi %${Math.round((1 - Math.exp(-state.crease.n / 14)) * 100)}` : "";
+  $("#crackCount").textContent = state.settings.theme === "glass" ? `${n ? n + " iz" : "Cam temiz"} · ekran hasarı %${pct}${fold}` : "";
   $("#btnRepair").hidden = state.settings.theme !== "glass" || !state.cracks.some((c) => c.w === "water" || (c.w === "torch" && !c.clean));
-  $("#btnRepair2").hidden = state.settings.theme !== "glass" || (!state.damage && !n);
+  $("#btnRepair2").hidden = state.settings.theme !== "glass" || (!state.damage && !n && !state.crease?.n);
   try { Screen.syncUi(); } catch {}
 }
 document.querySelectorAll("[data-theme-pick]").forEach((b) => {
@@ -567,6 +568,7 @@ const WEAPONS = [
   { id: "rock", icon: "🪨", name: "Taş" },
   { id: "fist", icon: "👊", name: "Yumruk" },
   { id: "torch", icon: "🔥", name: "Alev" },
+  { id: "fold", icon: "📖", name: "Katla", hint: "basılı tut, ortadan katlanır" },
 ];
 
 // ---------- Yansıma ----------
@@ -1423,7 +1425,17 @@ const Sfx = (() => {
       return { stop() { try { g.gain.cancelScheduledValues(a.currentTime); g.gain.setValueAtTime(g.gain.value, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .18); src.stop(a.currentTime + .2); } catch {} } };
     } catch { return { stop() {} }; }
   }
-  return { play, squeak, buzz, ratchet, creak, sustain, load };
+  // Menteşe: katlanınca yerine oturan tok bir "klak"
+  function hinge(full) {
+    if (!state.settings.sound) return;
+    try {
+      const a = ac();
+      noise(a, .05, { type: "lowpass", freq: full ? 1100 : 700, gain: full ? .9 : .4, decay: .04 });
+      tone(a, full ? 210 : 160, 95, .09, full ? .3 : .15, "sine");
+      if (full) noise(a, .025, { type: "highpass", freq: 3200, gain: .35, decay: .018, at: .035 });
+    } catch {}
+  }
+  return { play, squeak, buzz, ratchet, creak, sustain, load, hinge };
 })();
 
 // ---------- Ekran hasarı ----------
@@ -1514,7 +1526,7 @@ const Screen = (() => {
   }
   function syncUi() {
     const st = state.settings.theme === "glass" ? stage() : 0;
-    $("#btnFix").hidden = state.settings.theme !== "glass" || (!st && !state.cracks.length);
+    $("#btnFix").hidden = state.settings.theme !== "glass" || (!st && !state.cracks.length && !state.crease?.n);
   }
   // Rastgele titreme ve renk kayması
   (function glitchLoop() {
@@ -1556,13 +1568,116 @@ const Screen = (() => {
     ov.innerHTML = `<div class="gear" aria-hidden="true">⚙️</div><p>Ekran değiştiriliyor…</p>`;
     document.body.appendChild(ov);
     setTimeout(() => {
-      state.damage = 0; state.damageSeed = 0; state.blobs = []; state.cracks = [];
-      save(); Cracks.draw(); draw(); updateCrackCount();
+      state.damage = 0; state.damageSeed = 0; state.blobs = []; state.cracks = []; state.crease = null;
+      save(); Cracks.draw(); draw(); try { Crease.draw(); } catch {} updateCrackCount();
       ov.classList.add("done");
       setTimeout(() => { ov.remove(); fixing = false; toast("Yepyeni ekran ✨"); }, 600);
     }, 1700);
   }
   return { draw, hit, repair, stage, syncUi };
+})();
+
+// ---------- Katlama izi ----------
+// Katlanabilir telefonlardaki gibi: ekranın ortasında, her katlamada biraz daha belirginleşen
+// bir oluk. Önce yalnız ışıkta görülen hafif bir dalga, sonra gölgeli bir sırt, ince kırışıklar
+// ve en sonunda katlama çizgisi boyunca ölü pikseller.
+const Crease = (() => {
+  const cv = document.createElement("canvas"), ctx = cv.getContext("2d");
+  cv.className = "crease"; cv.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cv);
+  const fx = document.createElement("canvas"), fctx = fx.getContext("2d");
+  fx.className = "foldfx"; fx.setAttribute("aria-hidden", "true");
+  document.body.appendChild(fx);
+  const vis = () => 1 - Math.exp(-(state.crease?.n || 0) / 14);
+  function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+  function size(c, x) {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function draw() {
+    size(cv, ctx);
+    const v = vis();
+    if (state.settings.theme !== "glass" || !v) return;
+    const W = innerWidth, H = innerHeight, cx = W / 2, r = rng(state.crease.seed || 1);
+    const bw = 4 + 22 * v, wob = [];
+    for (let i = 0; i < 8; i++) wob.push([r() * 6.28, .004 + r() * .02, r()]);
+    const off = (y) => wob.reduce((a, [ph, f, m]) => a + Math.sin(y * f + ph) * m, 0) * (.4 + 1.6 * v);
+    // Oluk: bir yanı gölge, öbür yanı ışık; yükseklik boyunca hafifçe dalgalanır
+    for (let y = 0; y < H; y += 3) {
+      const x = cx + off(y), k = .7 + .3 * Math.sin(y * .013 + wob[0][0]);
+      const g = ctx.createLinearGradient(x - bw, 0, x + bw, 0);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(.3, `rgba(255,255,255,${.05 * v * k})`);
+      g.addColorStop(.47, `rgba(0,0,0,${.42 * v * k})`);
+      g.addColorStop(.53, `rgba(255,255,255,${.28 * v * k})`);
+      g.addColorStop(.75, `rgba(0,0,0,${.08 * v * k})`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(x - bw, y, bw * 2, 3);
+    }
+    // Yumuşak geniş bükülme gölgesi (yalnız belirgin izlerde)
+    if (v > .3) {
+      const g = ctx.createLinearGradient(cx - bw * 4, 0, cx + bw * 4, 0);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(.5, `rgba(0,0,0,${.12 * (v - .3)})`); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(cx - bw * 4, 0, bw * 8, H);
+    }
+    // Kırışıklar: oluğun iki yanında kısa, açılı ince çizgiler
+    const wr = Math.floor(Math.max(0, v - .35) * 90);
+    ctx.lineCap = "round";
+    for (let i = 0; i < wr; i++) {
+      const y = r() * H, side = r() < .5 ? -1 : 1, x = cx + off(y) + side * (1 + r() * bw * .9);
+      const len = 3 + r() * 14 * v, a = (side > 0 ? 0 : Math.PI) + (r() - .5) * 1.2;
+      ctx.strokeStyle = `rgba(255,255,255,${.08 + r() * .14})`; ctx.lineWidth = .5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
+    }
+    // Ölü pikseller: katlama çizgisi boyunca kesik kesik renkli ince hat
+    if (v > .65) {
+      const segs = Math.floor((v - .65) * 40);
+      for (let i = 0; i < segs; i++) {
+        const y0 = r() * H, len = 20 + r() * 160 * v;
+        ctx.fillStyle = ["rgba(140,255,170,.55)", "rgba(255,255,255,.5)", "rgba(200,120,255,.5)", "rgba(0,0,0,.7)"][Math.floor(r() * 4)];
+        for (let y = y0; y < Math.min(H, y0 + len); y += 2) ctx.fillRect(cx + off(y) - .5, y, 1, 2);
+      }
+    }
+  }
+  // Katlanma anındaki görüntü: iki yarı içe doğru döner, ortada derin gölge, kenarlar ışık alır,
+  // bükülen panelde renk kayması (gökkuşağı) görülür.
+  function shade(p) {
+    if (!p) { fx.style.display = "none"; for (const el of document.querySelectorAll("main, .top")) el.style.transform = ""; return; }
+    if (fx.style.display !== "block") { fx.style.display = "block"; size(fx, fctx); }
+    const W = innerWidth, H = innerHeight, cx = W / 2;
+    fctx.clearRect(0, 0, W, H);
+    const g = fctx.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, `rgba(255,255,255,${.06 * p})`);
+    g.addColorStop(.3, `rgba(0,0,0,${.12 * p})`);
+    g.addColorStop(.47, `rgba(0,0,0,${.6 * p})`);
+    g.addColorStop(.5, `rgba(255,255,255,${.1 * p})`);
+    g.addColorStop(.53, `rgba(0,0,0,${.6 * p})`);
+    g.addColorStop(.7, `rgba(0,0,0,${.12 * p})`);
+    g.addColorStop(1, `rgba(255,255,255,${.06 * p})`);
+    fctx.fillStyle = g; fctx.fillRect(0, 0, W, H);
+    if (p > .35) {
+      const k = (p - .35) / .65, bw = 30 + 60 * k, h = fctx.createLinearGradient(cx - bw, 0, cx + bw, 0);
+      ["255,0,80", "255,200,0", "0,255,150", "0,150,255", "200,0,255", "0,150,255", "0,255,150", "255,200,0", "255,0,80"]
+        .forEach((c, i, a) => h.addColorStop(i / (a.length - 1), `rgba(${c},${.08 * k})`));
+      fctx.globalCompositeOperation = "screen"; fctx.fillStyle = h; fctx.fillRect(cx - bw, 0, bw * 2, H);
+      fctx.globalCompositeOperation = "source-over";
+    }
+    const tf = `perspective(900px) scaleX(${1 - .07 * p}) rotateX(${p * 2}deg)`;
+    for (const el of document.querySelectorAll("main, .top")) el.style.transform = tf;
+  }
+  function fold(amount) {
+    state.crease = state.crease || { n: 0, seed: (Math.random() * 2 ** 32) >>> 0 };
+    const before = vis();
+    state.crease.n = Math.round((state.crease.n + amount) * 100) / 100;
+    save(); draw(); updateCrackCount();
+    const after = vis();
+    if (before < .3 && after >= .3) toast("Katlama izi ışıkta belli olmaya başladı");
+    else if (before < .65 && after >= .65) toast("Katlama çizgisinde ölü pikseller belirdi 😬");
+  }
+  let lastW = innerWidth;
+  addEventListener("resize", () => { if (innerWidth !== lastW) { lastW = innerWidth; draw(); } });
+  return { draw, shade, fold, vis };
 })();
 
 // ---------- Silah çubuğu ----------
@@ -1616,6 +1731,7 @@ const Weapons = (() => {
     if (w === "hand") return;
     g = { id: e.pointerId, w, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), mode: "tap", timers: [], stops: [] };
     if (w === "knife") return knifeStart(g);
+    if (w === "fold") return foldStart(g);
     Cracks.add(e.clientX, e.clientY);
     g.timers.push(setTimeout(() => startHold(g), HOLD_MS));
   }, { capture: true, passive: true });
@@ -1705,6 +1821,36 @@ const Weapons = (() => {
     }
   }
 
+  // Katlama: basılı tuttukça iki yarı içe kapanır; sonuna gelince menteşe oturur ve iz derinleşir.
+  // Bırakınca ekran yaylanarak açılır. Yarım katlamalar da izi biraz yorar.
+  function foldStart(g) {
+    g.mode = "fold";
+    let p = 0, full = false, run = true, lastCreak = 0;
+    haptic([10]);
+    const t0 = performance.now();
+    (function step(t) {
+      if (!run) return;
+      const k = Math.max(0, Math.min(1, (t - t0 - 60) / 850));
+      p = k < 1 ? 1 - (1 - k) ** 2 : 1;
+      Crease.shade(p);
+      if (t - lastCreak > 170 && p < 1) { lastCreak = t; Sfx.creak(.15 + p * .5); }
+      if (p >= 1 && !full) { full = true; Sfx.hinge(true); haptic([35, 40, 15]); Crease.fold(1); }
+      requestAnimationFrame(step);
+    })(t0);
+    g.finish = () => {
+      run = false;
+      if (!full && p > .1) Crease.fold(Math.round(p * p * 30) / 100);
+      const p0 = p, s0 = performance.now();
+      Sfx.hinge(false);
+      (function back(t) {
+        const k = Math.min(1, (t - s0) / 380), e = 1 - (1 - k) ** 3;
+        // açılırken hafifçe yaylanıp oturur
+        const q = p0 * (1 - e) + Math.sin(e * Math.PI) * .04 * p0;
+        Crease.shade(k < 1 ? Math.max(0, q) : 0);
+        if (k < 1) requestAnimationFrame(back);
+      })(s0);
+    };
+  }
   // Bıçak: sürükledikçe canlı çizik, bırakınca kalıcı
   function knifeStart(g) {
     g.mode = "knife";
