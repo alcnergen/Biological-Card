@@ -31,7 +31,10 @@ function load() {
   return withDefaults({ tasks: [], logs: [] });
 }
 function withDefaults(d) {
-  d.settings = { theme: "dark", sound: true, vibrate: true, ...(d.settings || {}) };
+  d.settings = { theme: "glass", sound: true, vibrate: true, ...(d.settings || {}) };
+  // Eski düz Koyu/Açık temalar artık cam temanın koyu/açık tonları; yeni kurulumda ton otomatik
+  if (!d.settings.tone) d.settings.tone = d.settings.theme === "light" ? "light" : d.settings.theme === "dark" ? "dark" : "auto";
+  d.settings.theme = "glass";
   if (!Array.isArray(d.cracks)) d.cracks = [];
   return d;
 }
@@ -548,12 +551,15 @@ const Full = (() => {
 
 // ---------- Ayarlar ----------
 const dlgSettings = $("#dlgSettings");
+const lightMq = matchMedia("(prefers-color-scheme: light)");
+lightMq.addEventListener?.("change", () => { if (state.settings.tone === "auto") applyTheme(); });
 function applyTheme() {
-  const th = state.settings.theme;
+  const th = state.settings.theme = "glass", tone = state.settings.tone || "auto";
+  const light = tone === "light" || (tone === "auto" && lightMq.matches);
   document.documentElement.dataset.theme = th;
-  document.querySelector('meta[name="theme-color"]').content = th === "light" ? "#f3f4f7" : th === "glass" ? "#0b1020" : "#0f1115";
-  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === th)));
-  $("#glassHint").hidden = th !== "glass";
+  document.documentElement.dataset.tone = light ? "light" : "dark";
+  document.querySelector('meta[name="theme-color"]').content = light ? "#eef2fb" : "#0b1020";
+  document.querySelectorAll("[data-tone-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.tonePick === tone)));
   $("#weapons").hidden = th !== "glass";
   updateCrackCount();
   // Pahalı yeniden çizimi yalnız tema değişince yap (ayarları açmak çizimi tetiklemesin)
@@ -572,9 +578,9 @@ function updateCrackCount() {
   $("#btnRepair2").hidden = state.settings.theme !== "glass" || (!state.damage && !n && !state.crease?.n);
   try { Screen.syncUi(); } catch {}
 }
-document.querySelectorAll("[data-theme-pick]").forEach((b) => {
+document.querySelectorAll("[data-tone-pick]").forEach((b) => {
   b.setAttribute("role", "radio");
-  b.onclick = () => { state.settings.theme = b.dataset.themePick; save(); applyTheme(); };
+  b.onclick = () => { state.settings.tone = b.dataset.tonePick; save(); applyTheme(); };
 });
 $("#sSound").onchange = (e) => { state.settings.sound = e.target.checked; save(); };
 $("#sVibrate").onchange = (e) => { state.settings.vibrate = e.target.checked; save(); };
@@ -593,7 +599,7 @@ $("#btnSettings").onclick = () => {
 // Her iz, ekran oranına göre konumu, silahı ve bir tohumla saklanır; böylece yeniden
 // çizildiğinde (dönme, yeniden açma) birebir aynı görünür. Kalıcıdır: "Camı temizle"ye kadar.
 const WEAPONS = [
-  { id: "hand", icon: "✋", name: "Kullan", hint: "dokunuşlar cama zarar vermez, düğmeler çalışır" },
+  { id: "hand", icon: "✋", name: "Kullan", hint: "dokunuşlar zarar vermez" },
   { id: "hammer", icon: "🔨", name: "Çekiç" },
   { id: "pistol", icon: "🔫", name: "Tabanca" },
   { id: "water", icon: "💦", name: "Su" },
@@ -1177,7 +1183,7 @@ const Cracks = (() => {
   let wiping = false;
   function wipe() {
     if (wiping) return;
-    if (!state.cracks.some(dirty)) return toast(state.cracks.length ? "Silinecek su, is ya da kan yok. Çatlaklar süngerle çıkmaz; 🔧 ile cam değişir." : "Cam zaten tertemiz ✨");
+    if (!state.cracks.some(dirty)) return toast(state.cracks.length ? "Çatlaklar süngerle çıkmaz, 🔧 kullan" : "Cam zaten temiz");
     wiping = true;
     Sfx.squeak();
     // Silinecek izleri ayrı bir katmana taşı; kalıcı cam onlarsız yeniden çizilir
@@ -1205,7 +1211,7 @@ const Cracks = (() => {
       sponge.remove(); layerCv.remove();
       save(); updateCrackCount();
       wiping = false;
-      toast(state.cracks.length ? "Yüzey silindi. Çatlaklar camın içinde kaldı." : "Cam tertemiz ✨");
+
     })(t0);
   }
   // Telefonda adres çubuğu gizlenip açılınca da "resize" gelir; o küçük yükseklik
@@ -1654,7 +1660,7 @@ const Screen = (() => {
     }
     setTimeout(glitchLoop, 350 + Math.random() * 500);
   })();
-  const MSG = ["", "Ekranda ölü piksel çizgileri belirdi…", "Sıvı kristal akıyor! Ekran ciddi hasarlı 🖤", "Ekran öldü 💀 🔧 ile tamir et"];
+  const MSG = ["", "", "Sıvı kristal akıyor 🖤", "Ekran öldü 💀"];
   function hit(w, x, y, weight) {
     if (!(weight ?? DMG[w] ?? 1)) return; // su gibi zararsız şeyler ekrana bir şey yapmaz
     const prev = stage();
@@ -1669,7 +1675,7 @@ const Screen = (() => {
     save();
     if (st) draw();
     if (st > prev) {
-      toast(MSG[st]);
+      if (MSG[st]) toast(MSG[st]);
       Sfx.buzz(st);
       haptic(st === 3 ? [400, 100, 200, 100, 800] : [200, 60, 200]);
     }
@@ -1687,7 +1693,7 @@ const Screen = (() => {
       state.damage = 0; state.damageSeed = 0; state.blobs = []; state.cracks = []; state.crease = null;
       save(); Cracks.draw(); draw(); try { Crease.draw(); } catch {} updateCrackCount();
       ov.classList.add("done");
-      setTimeout(() => { ov.remove(); fixing = false; toast("Yepyeni ekran ✨"); }, 600);
+      setTimeout(() => { ov.remove(); fixing = false; }, 600);
     }, 1700);
   }
   return { draw, hit, repair, stage, syncUi };
@@ -1788,8 +1794,7 @@ const Crease = (() => {
     state.crease.n = Math.round((state.crease.n + amount) * 100) / 100;
     save(); draw(); updateCrackCount();
     const after = vis();
-    if (before < .3 && after >= .3) toast("Katlama izi ışıkta belli olmaya başladı");
-    else if (before < .65 && after >= .65) toast("Katlama çizgisinde ölü pikseller belirdi 😬");
+    void before; void after;
   }
   let lastW = innerWidth;
   addEventListener("resize", () => { if (innerWidth !== lastW) { lastW = innerWidth; draw(); } });
@@ -1815,7 +1820,9 @@ const Weapons = (() => {
     if (b) {
       state.settings.weapon = b.dataset.weapon; save(); sync();
       const w = WEAPONS.find((x) => x.id === b.dataset.weapon);
-      toast(`${w.icon} ${w.name}${w.hint ? " · " + w.hint : ""}`);
+      // İpucunu her silah için yalnız ilk seçişte göster
+      const seen = (state.settings.seenHints = state.settings.seenHints || []);
+      if (w.hint && !seen.includes(w.id)) { seen.push(w.id); save(); toast(`${w.icon} ${w.hint}`); }
     }
   });
   $("#btnWipe").onclick = () => Cracks.wipe();
@@ -1904,7 +1911,7 @@ const Weapons = (() => {
         const k = Math.min(1, (performance.now() - t0) / 4000);
         c.p = 1 + k * 1.6;
         if (!reduce()) { Particles.smoke(g.x0, g.y0); Particles.ember(g.x0, g.y0); }
-        if (k >= 1 && !done) { done = true; c.hot = true; pv.stop(); Cracks.commit(c, { weight: 4 }); vib([60, 40, 120]); Sfx.play("hammer", 1); toast("Isınan cam çatladı 🔥"); }
+        if (k >= 1 && !done) { done = true; c.hot = true; pv.stop(); Cracks.commit(c, { weight: 4 }); vib([60, 40, 120]); Sfx.play("hammer", 1); }
       }, 90));
       g.finish = () => { if (!done) { pv.stop(); Cracks.commit(c, { sound: false, weight: 1.5 * (c.p - 1) + .3 }); } };
     } else if (PRESS_MS[w]) {
@@ -1986,7 +1993,7 @@ const Weapons = (() => {
         document.body.classList.remove("shake", "shake-big"); void document.body.offsetWidth; document.body.classList.add("shake-big");
       }
       Cracks.commit(Cracks.mark("blood", x, y, { quiet: true }), { sound: false, fxOn: false, weight: 0 });
-      toast("Ah! Cam kırıkları battı 🩸 Kırık ekran katlanmaz, önce 🔧 ile değiştir.");
+      toast("Cam battı 🩸");
       release(true);
     }
     function release(fast) {
@@ -2083,11 +2090,15 @@ addEventListener("touchend", (e) => {
 })();
 
 let toastTimer;
+// Kısa, şeffaf bildirim. Aynı mesaj birkaç saniye içinde tekrar gösterilmez.
 function toast(msg) {
-  const el = $("#toast");
+  const el = $("#toast"), now = Date.now();
+  if (msg === toast.last && now - toast.at < 5000) return;
+  toast.last = msg; toast.at = now;
   el.textContent = msg; el.hidden = false;
+  el.classList.remove("out"); void el.offsetWidth; el.classList.add("in");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), 2600);
+  toastTimer = setTimeout(() => { el.classList.add("out"); toastTimer = setTimeout(() => (el.hidden = true), 250); }, Math.min(3200, 1400 + msg.length * 35));
 }
 
 // Diğer sekmede yapılan değişiklikleri al

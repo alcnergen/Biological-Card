@@ -169,10 +169,16 @@ input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transpare
 [hidden] { display: none !important; }
 
 .toast {
-  position: fixed; left: 50%; transform: translateX(-50%); top: calc(16px + env(safe-area-inset-top));
-  background: #fff; color: #111; padding: 10px 16px; border-radius: 12px; font-weight: 600; z-index: 20;
-  box-shadow: 0 10px 30px rgba(0,0,0,.4); max-width: calc(100vw - 32px); text-align: center;
+  position: fixed; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top));
+  background: rgba(20,26,46,.38); color: var(--text); padding: 7px 14px; border-radius: 999px;
+  font-weight: 500; font-size: 13.5px; z-index: 20; border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 6px 20px rgba(0,0,0,.18); max-width: calc(100vw - 48px); text-align: center; pointer-events: none;
 }
+.toast.in { animation: toastIn .22s ease-out; }
+.toast.out { opacity: 0; transform: translate(-50%, -6px); transition: opacity .25s ease, transform .25s ease; }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+:root[data-tone=light] .toast { background: rgba(255,255,255,.45); border-color: rgba(20,30,60,.1); box-shadow: 0 6px 20px rgba(30,40,80,.12); }
 
 /* ---------- Temalar ---------- */
 :root[data-theme=light] {
@@ -181,7 +187,6 @@ input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transpare
   color-scheme: light;
 }
 :root[data-theme=light] button.primary, :root[data-theme=light] .fab { color: #fff; }
-:root[data-theme=light] .toast { background: #14171d; color: #fff; }
 :root[data-theme=light] .card { box-shadow: 0 1px 2px rgba(20,23,29,.06), 0 8px 24px rgba(20,23,29,.05); }
 
 :root[data-theme=glass] {
@@ -209,6 +214,29 @@ input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transpare
 :root[data-theme=glass] dialog.sheet { background: rgba(20,26,46,.6); }
 :root[data-theme=glass] .fab { background: rgba(255,255,255,.85); color: #0b1020; backdrop-filter: blur(10px); }
 :root[data-theme=glass] button.primary { color: #062033; }
+
+/* Açık cam tonu */
+:root[data-theme=glass][data-tone=light] {
+  --bg: #eef2fb; --panel: rgba(255,255,255,.5); --panel-2: rgba(255,255,255,.62); --line: rgba(20,30,60,.12);
+  --text: #111827; --muted: #4b5563; --accent: #0284c7; --danger: #dc2626;
+  color-scheme: light; background: #eef2fb;
+}
+:root[data-theme=glass][data-tone=light] body::before {
+  background:
+    radial-gradient(40vmax 40vmax at 10% 10%, rgba(125,211,252,.6), transparent 60%),
+    radial-gradient(45vmax 45vmax at 90% 30%, rgba(244,114,182,.38), transparent 60%),
+    radial-gradient(50vmax 50vmax at 40% 100%, rgba(167,139,250,.45), transparent 60%),
+    #eef2fb;
+}
+:root[data-theme=glass][data-tone=light] .card,
+:root[data-theme=glass][data-tone=light] dialog.sheet,
+:root[data-theme=glass][data-tone=light] .top-actions button { box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 10px 30px rgba(30,40,80,.1); }
+:root[data-theme=glass][data-tone=light] dialog.sheet { background: rgba(255,255,255,.72); }
+:root[data-theme=glass][data-tone=light] .fab { background: rgba(17,24,39,.85); color: #fff; }
+:root[data-theme=glass][data-tone=light] button.primary { color: #fff; }
+:root[data-theme=glass][data-tone=light] .weapons { background: rgba(255,255,255,.5); }
+/* Açık zeminde beyaz çatlaklar kaybolmasın: hafif koyu bir hale */
+:root[data-theme=glass][data-tone=light] #cracks { filter: drop-shadow(0 0 .6px rgba(0,0,0,.55)) drop-shadow(0 0 1.5px rgba(0,0,0,.25)); }
 
 /* Çatlak katmanı: dokunuşları engellemez, her şeyin üstünde durur */
 #cracks, canvas.wet, canvas.crease { position: fixed; inset: 0; width: 100vw; height: calc(100dvh + var(--gap)); pointer-events: none; z-index: 50; display: none; }

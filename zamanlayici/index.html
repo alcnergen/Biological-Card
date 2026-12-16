@@ -29,7 +29,7 @@
       fit(); addEventListener("resize", fit); addEventListener("orientationchange", function () { setTimeout(fit, 300); });
     })();
   </script>
-  <script>try{document.documentElement.dataset.theme=(JSON.parse(localStorage.getItem("aralik.v1"))||{}).settings?.theme||"dark"}catch{}</script>
+  <script>try{var d=document.documentElement,st=(JSON.parse(localStorage.getItem("aralik.v1"))||{}).settings||{},t=st.tone||(st.theme==="light"?"light":st.theme==="dark"?"dark":"auto");d.dataset.theme="glass";d.dataset.tone=t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t}catch(e){document.documentElement.dataset.theme="glass"}</script>
 </head>
 <body>
   <canvas id="cracks" aria-hidden="true"></canvas>
@@ -155,13 +155,13 @@
       <button type="button" class="ghost icon" data-close aria-label="Kapat">✕</button>
     </div>
     <div class="field">
-      <span class="label">Tema</span>
+      <span class="label">Cam tonu</span>
       <div id="themes" class="seg" role="radiogroup">
-        <button type="button" data-theme-pick="dark">🌙 Koyu</button>
-        <button type="button" data-theme-pick="light">☀️ Açık</button>
-        <button type="button" data-theme-pick="glass">🪟 Cam</button>
+        <button type="button" data-tone-pick="dark">🌙 Koyu</button>
+        <button type="button" data-tone-pick="light">☀️ Açık</button>
+        <button type="button" data-tone-pick="auto">🌓 Otomatik</button>
       </div>
-      <p class="hint" id="glassHint">Cam temada alttaki çubuktan bir silah seç; ekrana her dokunuş iz bırakır ve izler kalıcıdır. ✋ seçiliyken uygulama normal çalışır, silah seçiliyken düğmelere dokunuş gitmez. 🧽 su ve isi siler; çatlaklar ve bozulan ekran için 🔧.</p>
+      <p class="hint" id="glassHint">Otomatik, telefonun açık/koyu ayarını izler. Alttaki çubuktan bir silah seç; ekrana her dokunuş iz bırakır ve izler kalıcıdır. ✋ seçiliyken uygulama normal çalışır, silah seçiliyken düğmelere dokunuş gitmez. 🧽 su ve isi siler; çatlaklar ve bozulan ekran için 🔧.</p>
     </div>
     <label class="switch"><input id="sSound" type="checkbox"><span>Ses <small>Süre dolunca bip ve cam çatırtısı</small></span></label>
     <label class="switch"><input id="sVibrate" type="checkbox"><span>Titreşim</span></label>
