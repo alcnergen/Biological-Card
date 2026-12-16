@@ -326,3 +326,7 @@ body { overscroll-behavior: none; }
 /* Tam ekranda (ve ana ekran uygulamasında) arka plan çentik ve alt çubuğun altına kadar uzansın */
 html { min-height: 100%; min-height: -webkit-fill-available; }
 :fullscreen body, :root:fullscreen body { min-height: 100vh; }
+
+/* Cam battığında kırmızı acı parlaması */
+body.ouch::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 90; box-shadow: inset 0 0 140px 50px rgba(190, 0, 10, .55); background: rgba(160, 0, 0, .12); animation: ouch .7s ease-out forwards; }
+@keyframes ouch { from { opacity: 1; } to { opacity: 0; } }

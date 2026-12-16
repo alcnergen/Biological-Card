@@ -566,7 +566,7 @@ function updateCrackCount() {
   const pct = Math.min(100, Math.round((state.damage || 0) / STAGE_AT[2] * 100));
   const fold = state.crease?.n ? ` · katlama izi %${Math.round((1 - Math.exp(-state.crease.n / 14)) * 100)}` : "";
   $("#crackCount").textContent = state.settings.theme === "glass" ? `${n ? n + " iz" : "Cam temiz"} · ekran hasarı %${pct}${fold}` : "";
-  $("#btnRepair").hidden = state.settings.theme !== "glass" || !state.cracks.some((c) => c.w === "water" || (c.w === "torch" && !c.clean));
+  $("#btnRepair").hidden = state.settings.theme !== "glass" || !state.cracks.some((c) => c.w === "water" || c.w === "blood" || (c.w === "torch" && !c.clean));
   $("#btnRepair2").hidden = state.settings.theme !== "glass" || (!state.damage && !n && !state.crease?.n);
   try { Screen.syncUi(); } catch {}
 }
@@ -868,6 +868,36 @@ const Cracks = (() => {
     ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = .8; ctx.stroke();
   }
   const DRAW = {
+    // Kan: parmağın değdiği yerde yarı saydam bir leke ve ondan aşağı süzülen birkaç damla
+    blood(c, r, x, y, s) {
+      const blob = (bx, by, rad, a) => {
+        const g = ctx.createRadialGradient(bx - rad * .25, by - rad * .3, rad * .1, bx, by, rad);
+        g.addColorStop(0, `rgba(150,5,15,${.75 * a})`); g.addColorStop(.8, `rgba(110,0,10,${.85 * a})`); g.addColorStop(1, `rgba(60,0,5,${.9 * a})`);
+        ctx.fillStyle = g; ctx.beginPath();
+        for (let i = 0; i <= 14; i++) { const t = i / 14 * Math.PI * 2, q = rad * (.85 + r() * .3); i ? ctx.lineTo(bx + Math.cos(t) * q, by + Math.sin(t) * q) : ctx.moveTo(bx + q, by); }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = `rgba(255,220,220,${.35 * a})`; ctx.beginPath(); ctx.arc(bx - rad * .35, by - rad * .35, Math.max(.6, rad * .18), 0, Math.PI * 2); ctx.fill();
+      };
+      // Parmak izi lekesi: ince, yarı saydam çizgiler
+      ctx.save(); ctx.translate(x, y); ctx.rotate((r() - .5) * .8);
+      for (let i = 0; i < 9; i++) {
+        ctx.strokeStyle = `rgba(130,0,12,${.18 + r() * .14})`; ctx.lineWidth = 1.1 * s;
+        ctx.beginPath(); ctx.ellipse(0, 0, (4 + i * 2.4) * s, (5 + i * 3) * s, 0, Math.PI * (.1 + r() * .2), Math.PI * (1.8 + r() * .2)); ctx.stroke();
+      }
+      ctx.restore();
+      const n = 3 + Math.floor(r() * 5);
+      for (let i = 0; i < n; i++) {
+        const bx = x + (r() - .5) * 26 * s, by = y + (r() - .5) * 20 * s, rad = (1.5 + r() * 4) * s;
+        // iri damlalar aşağı doğru iz bırakarak süzülür
+        if (rad > 3.5 * s && r() < .7) {
+          const len = (15 + r() * 60) * s;
+          ctx.strokeStyle = "rgba(110,0,10,.7)"; ctx.lineWidth = rad * .9; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + (r() - .5) * 6 * s, by + len / 2, bx + (r() - .5) * 4 * s, by + len); ctx.stroke();
+          blob(bx, by + len, rad * 1.05, 1);
+        }
+        blob(bx, by, rad, 1);
+      }
+    },
     hammer(c, r, x, y, s) {
       fracture(r, x, y, { rays: 10 + Math.floor(r() * 7), reach: (110 + r() * 110) * c.power * s, rings: 3 + Math.floor(r() * 2), crush: 12 * c.power * s, w: 1.15, runners: c.power > 1.1 ? 1 : 0 });
     },
@@ -1072,7 +1102,7 @@ const Cracks = (() => {
     Screen.hit(w === "press" ? c.b : w, x, (c.y2 != null ? (y + c.y2 * H()) / 2 : y), weight);
     const vib = { water: [15, 30, 15], pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
     if (!c.quiet && w !== "water") haptic(vib);
-    if (!["knife", "torch", "water", "press"].includes(w) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!["knife", "torch", "water", "press", "blood"].includes(w) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       document.body.classList.remove("shake", "shake-big"); void document.body.offsetWidth;
       document.body.classList.add(w === "rock" || w === "shotgun" ? "shake-big" : "shake");
     }
@@ -1089,11 +1119,11 @@ const Cracks = (() => {
   }
   // Silecekle temizleme: bez soldan sağa geçer, arkasında cam pırıl pırıl kalır.
   // Sünger yalnız yüzeydeki kiri siler: su damlaları ve is. Çatlak ve çizikler camın içindedir, kalır.
-  const dirty = (c) => c.w === "water" || (c.w === "torch" && !c.clean);
+  const dirty = (c) => c.w === "water" || c.w === "blood" || (c.w === "torch" && !c.clean);
   let wiping = false;
   function wipe() {
     if (wiping) return;
-    if (!state.cracks.some(dirty)) return toast(state.cracks.length ? "Silinecek su ya da is yok. Çatlaklar süngerle çıkmaz; 🔧 ile cam değişir." : "Cam zaten tertemiz ✨");
+    if (!state.cracks.some(dirty)) return toast(state.cracks.length ? "Silinecek su, is ya da kan yok. Çatlaklar süngerle çıkmaz; 🔧 ile cam değişir." : "Cam zaten tertemiz ✨");
     wiping = true;
     Sfx.squeak();
     // Silinecek izleri ayrı bir katmana taşı; kalıcı cam onlarsız yeniden çizilir
@@ -1102,7 +1132,7 @@ const Cracks = (() => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     layerCv.width = Math.round(W() * dpr); layerCv.height = Math.round(H() * dpr);
     const lctx = layerCv.getContext("2d"); lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    state.cracks = all.map((c) => (c.w === "torch" && !c.clean ? { ...c, clean: true } : c)).filter((c) => c.w !== "water");
+    state.cracks = all.map((c) => (c.w === "torch" && !c.clean ? { ...c, clean: true } : c)).filter((c) => c.w !== "water" && c.w !== "blood");
     draw();
     const keep = ctx; ctx = lctx; dry = true;
     try { for (const c of all) if (dirty(c)) one(c, 1); } finally { ctx = keep; dry = false; }
@@ -1121,7 +1151,7 @@ const Cracks = (() => {
       sponge.remove(); layerCv.remove();
       save(); updateCrackCount();
       wiping = false;
-      toast(state.cracks.length ? "Su ve is silindi. Çatlaklar camın içinde kaldı." : "Cam tertemiz ✨");
+      toast(state.cracks.length ? "Yüzey silindi. Çatlaklar camın içinde kaldı." : "Cam tertemiz ✨");
     })(t0);
   }
   // Telefonda adres çubuğu gizlenip açılınca da "resize" gelir; o küçük yükseklik
@@ -1166,7 +1196,7 @@ const Particles = (() => {
     add({ k: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 600, life: R(.12, .35), age: 0, col });
   }
   function flash(x, y, r, col = "255,255,255", life = .08) { add({ k: "flash", x, y, r, life, age: 0, col }); }
-  function drop(x, y, sp) { const a = R(0, Math.PI * 2), v = R(.2, 1) * sp; add({ k: "drop", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - R(.2, .6) * sp, g: 1800, life: R(.4, .9), age: 0, r: R(1, 3.2) }); }
+  function drop(x, y, sp, col) { const a = R(0, Math.PI * 2), v = R(.2, 1) * sp; add({ k: "drop", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - R(.2, .6) * sp, g: 1800, life: R(.4, .9), age: 0, r: R(1, 3.2), col }); }
   function smoke(x, y) { add({ k: "smoke", x: x + R(-10, 10), y, vx: R(-15, 15), vy: R(-70, -35), g: 0, life: R(1, 1.8), age: 0, r: R(6, 12) }); }
   function ember(x, y) { add({ k: "spark", x: x + R(-25, 25), y: y + R(-10, 10), vx: R(-30, 30), vy: R(-160, -60), g: -40, life: R(.4, 1), age: 0, col: "255,150,40" }); }
   function step(now) {
@@ -1199,7 +1229,7 @@ const Particles = (() => {
         g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(.25, `rgba(${p.col},${.8 * k})`); g.addColorStop(1, `rgba(${p.col},0)`);
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.2, 0, Math.PI * 2); ctx.fill();
       } else if (p.k === "drop") {
-        ctx.fillStyle = `rgba(200,230,255,${.75 * k})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(${p.col || "200,230,255"},${.75 * k})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = `rgba(255,255,255,${.9 * k})`; ctx.beginPath(); ctx.arc(p.x - p.r * .3, p.y - p.r * .3, p.r * .35, 0, Math.PI * 2); ctx.fill();
       } else if (p.k === "smoke") {
         const rr = p.r * (1 + (1 - k) * 2.5);
@@ -1857,31 +1887,65 @@ const Weapons = (() => {
   // Bırakınca ekran yaylanarak açılır. Yarım katlamalar da izi biraz yorar.
   function foldStart(g) {
     g.mode = "fold";
-    let p = 0, full = false, run = true, lastCreak = 0;
+    let p = 0, full = false, run = true, lastCreak = 0, lastCrunch = 0, stress = 0, released = false;
+    // Kırık cam katlanmaz: çatlak sayısı ve ekran hasarı arttıkça kırıklar daha erken batar
+    const broken = state.cracks.filter((c) => !["water", "blood", "torch"].includes(c.w)).length;
+    const sev = Math.min(1, broken / 10 + Screen.stage() / 3);
+    const pierceAt = sev ? .8 - .45 * sev : 2;
     haptic([10]);
     const t0 = performance.now();
+    const cx = () => innerWidth / 2;
     (function step(t) {
       if (!run) return;
       const k = Math.max(0, Math.min(1, (t - t0 - 60) / 850));
       p = k < 1 ? 1 - (1 - k) ** 2 : 1;
       Crease.shade(p);
-      if (t - lastCreak > 170 && p < 1) { lastCreak = t; Sfx.creak(.15 + p * .5); }
+      if (sev && p > .2 && t - lastCrunch > 200 - 80 * sev) {
+        // Menteşe hattında cam ezilir: çıtırtı, kıymıklar ve yeni çatlaklar
+        lastCrunch = t;
+        const y = innerHeight * (.15 + Math.random() * .7);
+        Sfx.creak(.7 + .3 * p);
+        if (!reduce()) for (let i = 0; i < 2 + sev * 4; i++) Particles.shard(cx() + (Math.random() - .5) * 16, y + (Math.random() - .5) * 60, 160 + 200 * p);
+        if (stress < 2 + Math.round(sev * 3) && Math.random() < .55) {
+          stress++;
+          Cracks.commit(Cracks.mark("fist", cx() + (Math.random() - .5) * 14, y, { quiet: true, power: .6 }), { sound: false, weight: .3, fxOn: false });
+        }
+        haptic([12]);
+      } else if (t - lastCreak > 170 && p < 1) { lastCreak = t; Sfx.creak(.15 + p * .5); }
+      if (p >= pierceAt) return pierce();
       if (p >= 1 && !full) { full = true; Sfx.hinge(true); haptic([35, 40, 15]); Crease.fold(1); }
       requestAnimationFrame(step);
     })(t0);
-    g.finish = () => {
-      run = false;
+    function pierce() {
+      // Kırık cam parmağa batar: keskin çıtırtı, kan, kırmızı acı parlaması; el refleksle çekilir
+      const x = g.x, y = g.y;
+      Sfx.play("knife", 1, {}); Sfx.creak(1);
+      haptic([90, 40, 140]);
+      if (!reduce()) {
+        for (let i = 0; i < 10; i++) Particles.shard(x, y, 260);
+        for (let i = 0; i < 9; i++) Particles.drop(x, y, 200, "150,0,15");
+        document.body.classList.remove("ouch"); void document.body.offsetWidth; document.body.classList.add("ouch");
+        setTimeout(() => document.body.classList.remove("ouch"), 700);
+        document.body.classList.remove("shake", "shake-big"); void document.body.offsetWidth; document.body.classList.add("shake-big");
+      }
+      Cracks.commit(Cracks.mark("blood", x, y, { quiet: true }), { sound: false, fxOn: false, weight: 0 });
+      toast("Ah! Cam kırıkları battı 🩸 Kırık ekran katlanmaz, önce 🔧 ile değiştir.");
+      release(true);
+    }
+    function release(fast) {
+      if (released) return; released = true; run = false;
       if (!full && p > .1) Crease.fold(Math.round(p * p * 30) / 100);
-      const p0 = p, s0 = performance.now();
+      const p0 = p, s0 = performance.now(), dur = fast ? 160 : 380;
       Sfx.hinge(false);
       (function back(t) {
-        const k = Math.min(1, (t - s0) / 380), e = 1 - (1 - k) ** 3;
+        const k = Math.min(1, (t - s0) / dur), e = 1 - (1 - k) ** 3;
         // açılırken hafifçe yaylanıp oturur
         const q = p0 * (1 - e) + Math.sin(e * Math.PI) * .04 * p0;
         Crease.shade(k < 1 ? Math.max(0, q) : 0);
         if (k < 1) requestAnimationFrame(back);
       })(s0);
-    };
+    }
+    g.finish = () => release(false);
   }
   // Bıçak: sürükledikçe canlı çizik, bırakınca kalıcı
   function knifeStart(g) {
