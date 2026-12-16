@@ -20,4 +20,4 @@ Tamamen tarayıcıda çalışır (sunucu yok), veriler cihazdaki `localStorage`'
 - Tarayıcılar arka plandaki sayfaları bir süre sonra dondurabilir. Uygulama tamamen kapalıyken kesin uyarı için kartta **📅 Takvime ekle** kullan.
 
 ## Yayınlama
-`.github/workflows/zamanlayici-pages.yml` bu klasörü GitHub Pages'e yayınlar.
+GitHub Pages `master` dalından yayınlanır: https://alcnergen.github.io/Biological-Card/zamanlayici/
