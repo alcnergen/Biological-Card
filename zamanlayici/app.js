@@ -500,8 +500,8 @@ function applyTheme() {
   $("#glassHint").hidden = th !== "glass";
   $("#weapons").hidden = th !== "glass";
   updateCrackCount();
-  Cracks.draw();
-  Screen.draw();
+  // Pahalı yeniden çizimi yalnız tema değişince yap (ayarları açmak çizimi tetiklemesin)
+  if (applyTheme.last !== th) { applyTheme.last = th; Cracks.draw(); Screen.draw(); }
 }
 function updateCrackCount() {
   const n = state.cracks.length;
@@ -541,108 +541,256 @@ const WEAPONS = [
   { id: "torch", icon: "🔥", name: "Alev" },
 ];
 
+// ---------- Yansıma ----------
+// Kırık kenarlar ışığı yakalar: telefon eğildikçe (ya da parmak/fare gezdikçe) çatlakların
+// üzerinde bir parlama kayar. Parlama, çatlak katmanının kendisiyle maskelenir.
+const Glare = (() => {
+  const wrap = document.createElement("div"), inner = document.createElement("div");
+  wrap.className = "glare"; inner.className = "glare-in"; wrap.setAttribute("aria-hidden", "true");
+  wrap.appendChild(inner);
+  $("#cracks").after(wrap);
+  let url = null, pending = 0;
+  function mask(cv) {
+    clearTimeout(pending);
+    if (!cv) { wrap.style.display = "none"; return; }
+    pending = setTimeout(() => cv.toBlob((b) => {
+      if (!b) return;
+      const u = URL.createObjectURL(b);
+      wrap.style.webkitMaskImage = wrap.style.maskImage = `url(${u})`;
+      wrap.style.display = "block";
+      if (url) setTimeout(((old) => () => URL.revokeObjectURL(old))(url), 1000);
+      url = u;
+    }), 120);
+  }
+  const set = (gx, gy) => { inner.style.setProperty("--gx", gx.toFixed(1)); inner.style.setProperty("--gy", gy.toFixed(1)); };
+  addEventListener("deviceorientation", (e) => {
+    if (e.gamma == null) return;
+    set(Math.max(-1, Math.min(1, e.gamma / 40)) * 35, Math.max(-1, Math.min(1, (e.beta - 45) / 40)) * 35);
+  });
+  addEventListener("pointermove", (e) => set((e.clientX / innerWidth - .5) * 50, (e.clientY / innerHeight - .5) * 50), { passive: true });
+  let asked = false;
+  function askMotion() {
+    // iPhone eğim sensörü için bir kez izin ister
+    if (asked) return; asked = true;
+    try { DeviceOrientationEvent?.requestPermission?.().catch(() => {}); } catch {}
+  }
+  return { mask, askMotion };
+})();
+
 const Cracks = (() => {
   const cv = $("#cracks"), ctx0Init = cv.getContext("2d");
   const MAX = 160;
   const W = () => innerWidth, H = () => innerHeight;
   function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+  // Yansıma maskesi: yalnız kırık kenarlar (is, parlama ve damlalar değil) ışığı yakalar
+  const mcv = document.createElement("canvas"), mctx = mcv.getContext("2d");
   function size() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W() * dpr); cv.height = Math.round(H() * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mcv.width = Math.round(W()); mcv.height = Math.round(H());
+    mctx.lineCap = "round"; mctx.lineJoin = "round"; mctx.strokeStyle = "#fff";
   }
+  function edge(path, w, a) { mctx.globalAlpha = Math.min(1, a * 1.1); mctx.lineWidth = w + .6; mctx.stroke(path); }
   const scale = () => Math.min(1.4, Math.max(.7, Math.min(W(), H()) / 420));
   function stroke(path, w, a) {
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.strokeStyle = `rgba(0,0,0,${a * 0.5})`; ctx.lineWidth = w + 1.2; ctx.stroke(path);
     ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = w; ctx.stroke(path);
+    edge(path, w, a);
   }
   function glow(x, y, rad, a) {
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
     g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.5, `rgba(255,255,255,${a * .3})`); g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
   }
-  // Işınsal çatlak ağı: çekiç, taş, yumruk, kurşun deliklerinin temeli
-  function web(r, x, y, { reach, rays, rings, branch = .28, width = 1.1, jag = .45, steps = 8 }) {
-    const ends = [];
-    for (let i = 0; i < rays; i++) {
-      const ang = (i / rays) * Math.PI * 2 + (r() - .5) * .6;
-      const len = reach * (.45 + r() * .75);
-      const p = new Path2D(); p.moveTo(x, y);
-      let px = x, py = y, a = ang;
-      const n = Math.max(2, steps - 2 + Math.floor(r() * 5)), pts = [];
-      for (let k = 1; k <= n; k++) {
-        a += (r() - .5) * jag;
-        const d = len / n;
-        px += Math.cos(a) * d; py += Math.sin(a) * d;
-        p.lineTo(px, py); pts.push([px, py]);
-        if (k > 1 && r() < branch) {
-          const b = new Path2D(); b.moveTo(px, py);
-          let bx = px, by = py, ba = a + (r() < .5 ? -1 : 1) * (.4 + r() * .6);
-          const bs = 2 + Math.floor(r() * 4), bl = d * (1 + r());
-          for (let j = 0; j < bs; j++) { ba += (r() - .5) * .5; bx += Math.cos(ba) * bl / bs * 2; by += Math.sin(ba) * bl / bs * 2; b.lineTo(bx, by); }
-          stroke(b, width * .55, .5);
-        }
-      }
-      stroke(p, width - (i % 3) * .2, .75);
-      ends.push(pts);
-    }
-    for (let ri = 1; ri <= rings; ri++) {
-      for (let i = 0; i < ends.length; i++) {
-        if (r() < .35) continue;
-        const A = ends[i], B = ends[(i + 1) % ends.length];
-        const ia = Math.min(A.length - 1, Math.floor(A.length * ri / (rings + 1.5)));
-        const ib = Math.min(B.length - 1, Math.max(0, Math.floor(B.length * ri / (rings + 1.5) + (r() - .5) * 2)));
-        const p = new Path2D(); p.moveTo(A[ia][0], A[ia][1]);
-        p.quadraticCurveTo((A[ia][0] + B[ib][0]) / 2 + (r() - .5) * 10, (A[ia][1] + B[ib][1]) / 2 + (r() - .5) * 10, B[ib][0], B[ib][1]);
-        stroke(p, width * .65, .55);
-      }
+
+  // ===== Kırılma fiziği =====
+  // Gerçek camda çatlaklar neredeyse düz ilerler, ara sıra kırılır, uca doğru incelir ve
+  // daha önceki bir çatlağa ulaşınca durur. Bunun için tüm çatlak parçaları bir ızgarada tutulur.
+  const CELL = 48;
+  let grid = new Map(), owner = 0;
+  function gEach(x1, y1, x2, y2, fn) {
+    const a = Math.floor(Math.min(x1, x2) / CELL), b = Math.floor(Math.max(x1, x2) / CELL);
+    const c = Math.floor(Math.min(y1, y2) / CELL), d = Math.floor(Math.max(y1, y2) / CELL);
+    for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) fn(i * 65536 + j);
+  }
+  function gAdd(pts, o) {
+    for (let i = 1; i < pts.length; i++) {
+      const s = [pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], o];
+      gEach(s[0], s[1], s[2], s[3], (k) => { let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(s); });
     }
   }
-  function crush(r, x, y, rad, n = 14) {
-    glow(x, y, rad, .75);
-    for (let i = 0; i < n; i++) {
-      const a = r() * Math.PI * 2, d = r() * rad * .75;
-      const p = new Path2D(); p.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-      p.lineTo(x + Math.cos(a + .9) * (d + rad * .25), y + Math.sin(a + .9) * (d + rad * .25));
-      stroke(p, .5, .6);
+  function gHit(ax, ay, bx, by, o) {
+    let best = 1;
+    gEach(ax, ay, bx, by, (k) => {
+      const l = grid.get(k); if (!l) return;
+      for (const s of l) {
+        if (s[4] === o) continue;
+        const rx = bx - ax, ry = by - ay, sx = s[2] - s[0], sy = s[3] - s[1], den = rx * sy - ry * sx;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((s[0] - ax) * sy - (s[1] - ay) * sx) / den, u = ((s[0] - ax) * ry - (s[1] - ay) * rx) / den;
+        if (t > 1e-3 && t < best && u >= 0 && u <= 1) best = t;
+      }
+    });
+    return best < 1 ? best : null;
+  }
+  // Tek bir çatlağı büyütür: [x, y, merkeze uzaklık] noktaları döner
+  function grow(r, x, y, ang, len, o, kink = .12) {
+    const pts = [[x, y, 0]], w = W(), h = H();
+    let px = x, py = y, a = ang, dist = 0;
+    while (dist < len) {
+      const step = 6 + r() * 12;
+      a += r() < kink ? (r() - .5) * .75 : (r() - .5) * .09;
+      let nx = px + Math.cos(a) * step, ny = py + Math.sin(a) * step;
+      const t = gHit(px, py, nx, ny, o);
+      if (t !== null) { nx = px + (nx - px) * t; ny = py + (ny - py) * t; pts.push([nx, ny, dist + step * t]); break; }
+      dist += step; pts.push([nx, ny, dist]);
+      if (nx < -4 || ny < -4 || nx > w + 4 || ny > h + 4) break;
+      px = nx; py = ny;
     }
+    return pts;
+  }
+  function at(pts, d) {
+    for (let i = 1; i < pts.length; i++) if (pts[i][2] >= d) {
+      const a = pts[i - 1], b = pts[i], k = (d - a[2]) / ((b[2] - a[2]) || 1);
+      return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+    }
+    return null;
+  }
+  // Çatlak çizimi: kırılma bandı (ışığın saçıldığı geniş, soluk iz), gölgeli kenar,
+  // parlak kırık yüzeyi; uca doğru incelir ve solar.
+  function render(pts, w0, a0) {
+    const n = pts.length;
+    if (n < 2) return;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const all = new Path2D(); all.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < n; i++) all.lineTo(pts[i][0], pts[i][1]);
+    ctx.strokeStyle = `rgba(210,230,255,${a0 * .07})`; ctx.lineWidth = w0 * 5; ctx.stroke(all);
+    const chunks = Math.min(4, n - 1);
+    for (let c = 0; c < chunks; c++) {
+      const i0 = Math.floor(c * (n - 1) / chunks), i1 = Math.floor((c + 1) * (n - 1) / chunks);
+      if (i1 <= i0) continue;
+      const p = new Path2D(); p.moveTo(pts[i0][0], pts[i0][1]);
+      for (let i = i0 + 1; i <= i1; i++) p.lineTo(pts[i][0], pts[i][1]);
+      const k = c / chunks, w = Math.max(.35, w0 * (1 - k * .7)), a = a0 * (1 - k * .5);
+      ctx.save(); ctx.translate(.55, .65);
+      ctx.strokeStyle = `rgba(0,0,0,${a * .6})`; ctx.lineWidth = w + .8; ctx.stroke(p);
+      ctx.restore();
+      ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = w; ctx.stroke(p);
+      edge(p, w, a);
+    }
+  }
+  function poly(ps, style) { ctx.beginPath(); ps.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fillStyle = style; ctx.fill(); }
+  function sparkle(x, y, s, a) {
+    ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = .7; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke();
+    glow(x, y, s * .9, a * .7);
+  }
+  // Darbe kırığı: ışınsal çatlaklar, dallar, kenara koşan uzun çatlaklar, çokgen halkalar,
+  // her parçanın ışığı farklı yansıtması (faset gölgesi), ezilmiş merkez ve parıltılar.
+  function fracture(r, x, y, o) {
+    const me = ++owner, all = [];
+    const keep = (p) => { all.push(p); return p; };
+    const rays = [];
+    for (let i = 0; i < o.rays; i++) {
+      const ang = (i / o.rays) * Math.PI * 2 + (r() - .5) * (Math.PI * 2 / o.rays) * .8;
+      const len = o.reach * (.35 + r() * .9) * (r() < .18 ? 1.7 : 1);
+      const p = keep(grow(r, x, y, ang, len, me, o.kink ?? .12));
+      rays.push(p);
+      render(p, o.w * (.75 + r() * .55), .85);
+      for (const [bx, by, bd] of p) if (bd > o.crush * 1.5 && r() < (o.branch ?? .06)) {
+        const ba = ang + (r() < .5 ? -1 : 1) * (.35 + r() * .55);
+        const bp = keep(grow(r, bx, by, ba, Math.max(12, (len - bd) * (.25 + r() * .55)), me, .15));
+        render(bp, o.w * .55, .6);
+      }
+    }
+    for (let k = 0; k < (o.runners || 0); k++) {
+      const p = keep(grow(r, x, y, r() * Math.PI * 2, Math.hypot(W(), H()), me, .07));
+      render(p, o.w * .95, .8);
+    }
+    // Halkalar ve fasetler
+    const ringR = [o.crush];
+    for (let k = 1; k <= o.rings; k++) ringR.push(o.crush + (o.reach * .62 - o.crush) * (k / o.rings) * (.75 + r() * .4));
+    const ringPts = ringR.map((rad) => rays.map((p) => at(p, rad * (.85 + r() * .3))));
+    for (let k = 0; k < ringR.length; k++) {
+      for (let i = 0; i < rays.length; i++) {
+        const j = (i + 1) % rays.length, A = ringPts[k][i], B = ringPts[k][j];
+        // Faset: iki ışın ve iki halka arasındaki cam parçası, her biri farklı açıda durduğu için farklı parlar
+        if (k > 0 && A && B && ringPts[k - 1][i] && ringPts[k - 1][j]) {
+          const lum = r();
+          poly([ringPts[k - 1][i], A, B, ringPts[k - 1][j]], lum < .55 ? `rgba(255,255,255,${(lum * .1).toFixed(3)})` : `rgba(0,0,0,${((lum - .55) * .2).toFixed(3)})`);
+        }
+        if (k === 0 && A && B) poly([[x, y], A, B], `rgba(255,255,255,${(.04 + r() * .14).toFixed(3)})`);
+        if (!A || !B || (k > 0 && r() < .28)) continue;
+        const bow = (r() - .3) * .25;
+        const mx = (A[0] + B[0]) / 2 + (A[0] + B[0] - 2 * x) * bow * .5, my = (A[1] + B[1]) / 2 + (A[1] + B[1] - 2 * y) * bow * .5;
+        const p = keep([[A[0], A[1], 0], [mx, my, 1], [B[0], B[1], 2]]);
+        render(p, o.w * (k ? .6 : .5), k ? .6 : .7);
+      }
+    }
+    // Ezilmiş merkez: minik parçalar ve kılcal çatlaklar
+    if (o.crush > 4) {
+      glow(x, y, o.crush * 1.2, .55);
+      for (let i = 0; i < o.crush * 2.2; i++) {
+        const a = r() * Math.PI * 2, d = r() * o.crush, l = 2 + r() * o.crush * .5, b = a + (r() - .5) * 2.5;
+        const p = [[x + Math.cos(a) * d, y + Math.sin(a) * d, 0], [x + Math.cos(a) * d + Math.cos(b) * l, y + Math.sin(a) * d + Math.sin(b) * l, l]];
+        render(p, .45, .55);
+      }
+      for (let i = 0; i < o.crush * .8; i++) {
+        const a = r() * Math.PI * 2, d = r() * o.crush, s = 1.5 + r() * 4, cx = x + Math.cos(a) * d, cy = y + Math.sin(a) * d;
+        poly([[cx, cy - s], [cx + s * (.4 + r()), cy + s * r()], [cx - s * r(), cy + s * (.3 + r())]], `rgba(255,255,255,${(.08 + r() * .25).toFixed(3)})`);
+      }
+    }
+    if (o.chip) {
+      // Kopmuş cam: altındaki kararmış ekran görünür
+      const pts = [];
+      for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + r() * .4, d = o.chip * (.55 + r() * .6); pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d]); }
+      poly(pts, "rgba(4,5,9,.88)");
+      ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
+      ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 1; ctx.stroke();
+    }
+    // Parıltılar: kırık kenarların ışığı yakaladığı noktalar
+    for (let i = 0; i < (o.sparkles ?? 4); i++) {
+      const p = rays[Math.floor(r() * rays.length)]; if (!p || p.length < 3) continue;
+      const q = p[1 + Math.floor(r() * (p.length - 2))];
+      sparkle(q[0], q[1], 1.5 + r() * 2.5, .35 + r() * .35);
+    }
+    for (const p of all) gAdd(p, me);
   }
   function hole(r, x, y, rad, reach) {
-    // Buzlu halka, delik, parlak kenar ve kısa ışınsal çatlaklar
-    const g = ctx.createRadialGradient(x, y, rad, x, y, rad * 4);
-    g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad * 4, 0, Math.PI * 2); ctx.fill();
-    web(r, x, y, { reach, rays: 6 + Math.floor(r() * 6), rings: 1 + Math.floor(r() * 2), branch: .15, width: .9, jag: .25, steps: 5 });
-    ctx.beginPath(); ctx.arc(x, y, rad * 1.7, 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1.4; ctx.stroke();
-    ctx.beginPath();
-    for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI * 2, rr = rad * (.8 + r() * .4); i ? ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-    ctx.closePath(); ctx.fillStyle = "rgba(5,6,10,.92)"; ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = .8; ctx.stroke();
+    // Kurşun: önce çatlak ağı, sonra Hertz konisinin buzlu halkası, delik ve parlak kenar
+    fracture(r, x, y, { rays: 8 + Math.floor(r() * 7), reach, rings: 2, crush: rad * 2.2, w: .95, branch: .04, sparkles: 2 });
+    const g = ctx.createRadialGradient(x, y, rad, x, y, rad * 4.2);
+    g.addColorStop(0, "rgba(235,240,255,.7)"); g.addColorStop(.45, "rgba(235,240,255,.22)"); g.addColorStop(1, "rgba(235,240,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad * 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, rad * 1.8, 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.2; ctx.stroke();
+    const pts = [];
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, rr = rad * (.75 + r() * .45); pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+    poly(pts, "rgba(3,4,8,.95)");
+    ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
+    ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = .8; ctx.stroke();
   }
   const DRAW = {
     hammer(c, r, x, y, s) {
-      web(r, x, y, { reach: (90 + r() * 120) * c.power * s, rays: 7 + Math.floor(r() * 7), rings: 2 + Math.floor(r() * 3) });
-      crush(r, x, y, 16 * c.power);
+      fracture(r, x, y, { rays: 10 + Math.floor(r() * 7), reach: (110 + r() * 110) * c.power * s, rings: 3 + Math.floor(r() * 2), crush: 12 * c.power * s, w: 1.15, runners: c.power > 1.1 ? 1 : 0 });
     },
     rock(c, r, x, y, s) {
-      web(r, x, y, { reach: (170 + r() * 150) * c.power * s, rays: 11 + Math.floor(r() * 8), rings: 3 + Math.floor(r() * 3), branch: .4, width: 1.3 });
-      crush(r, x, y, 30 * c.power, 30);
+      fracture(r, x, y, { rays: 15 + Math.floor(r() * 8), reach: (190 + r() * 130) * c.power * s, rings: 4 + Math.floor(r() * 2), crush: 26 * c.power * s, w: 1.35, runners: 2 + Math.floor(r() * 2), branch: .09, chip: 11 * s, sparkles: 8 });
     },
     fist(c, r, x, y, s) {
-      // Geniş ama yüzeysel: az ışın, belirgin halkalar, yumruk izi
-      web(r, x, y, { reach: (70 + r() * 60) * s, rays: 5 + Math.floor(r() * 3), rings: 3, branch: .1, width: .8, jag: .3, steps: 5 });
-      ctx.save(); ctx.translate(x, y); ctx.rotate((r() - .5) * .4);
-      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(-18 + i * 12, -4 + Math.abs(i - 1.5) * 2, 6, 8, 0, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fill(); }
-      ctx.restore();
+      // Düşük enerjili, geniş temas: iki yakın merkezden kısa, sığ çatlaklar
+      fracture(r, x - 10 * s, y, { rays: 5 + Math.floor(r() * 3), reach: (60 + r() * 50) * s, rings: 2, crush: 3, w: .85, branch: .03, sparkles: 2 });
+      fracture(r, x + 12 * s, y + 3 * s, { rays: 4 + Math.floor(r() * 3), reach: (50 + r() * 40) * s, rings: 1, crush: 3, w: .8, branch: .03, sparkles: 1 });
     },
-    pistol(c, r, x, y, s) { hole(r, x, y, 4.5 * s, (55 + r() * 45) * s); },
+    pistol(c, r, x, y, s) { hole(r, x, y, 4.5 * s, (60 + r() * 60) * s); },
     shotgun(c, r, x, y, s) {
       const n = 8 + Math.floor(r() * 6), spread = 55 * s;
-      const pts = [];
-      for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * spread; pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d]); }
-      glow(x, y, spread * 1.3, .18);
-      for (const [px, py] of pts) hole(r, px, py, 2.4 * s, (16 + r() * 22) * s);
+      glow(x, y, spread * 1.3, .12);
+      for (let i = 0; i < n; i++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * spread;
+        hole(r, x + Math.cos(a) * d, y + Math.sin(a) * d, 2.4 * s, (22 + r() * 30) * s);
+      }
     },
     knife(c, r, x, y) {
       const x2 = c.x2 * W(), y2 = c.y2 * H();
@@ -659,10 +807,11 @@ const Cracks = (() => {
         stroke(p, i === 0 ? 1.3 : .6, i === 0 ? .85 : .5);
       }
       // Kenardan sıçrayan küçük kıymıklar
-      for (let i = 0; i < len / 12; i++) {
-        const t = r(), px = x + dx * t, py = y + dy * t, side = r() < .5 ? -1 : 1, l = 3 + r() * 9;
-        const p = new Path2D(); p.moveTo(px, py); p.lineTo(px + nx * side * l + (r() - .5) * 4, py + ny * side * l + (r() - .5) * 4);
-        stroke(p, .5, .45);
+      for (let i = 0; i < len / 22; i++) {
+        const t = r(), px = x + dx * t, py = y + dy * t, side = r() < .5 ? -1 : 1, l = 1 + r() * 3;
+        const ux = dx / len, uy = dy / len, k = (r() - .5) * 3;
+        const p = new Path2D(); p.moveTo(px, py); p.lineTo(px + nx * side * l + ux * k, py + ny * side * l + uy * k);
+        stroke(p, .4, .35);
       }
     },
     water(c, r, x, y, s, t = 1) {
@@ -717,7 +866,8 @@ const Cracks = (() => {
         ctx.fillStyle = `rgba(0,0,0,${.2 + r() * .3})`; ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1 + r() * 1.5, 1 + r() * 1.5);
       }
       // Isıl şok çatlakları: dalgalı, uzun
-      web(r, x, y, { reach: rad * 1.6, rays: 3 + Math.floor(r() * 3), rings: 0, branch: .15, width: .8, jag: .9, steps: 10 });
+      // Isıl şok çatlakları: ısınan cam kıvrımlı, uzun çatlaklarla kırılır
+      fracture(r, x, y, { rays: 3 + Math.floor(r() * 3), reach: rad * 1.8, rings: 0, crush: 0, w: .8, kink: .5, branch: .08, sparkles: 1 });
     },
   };
   function drop(x, y, rad) {
@@ -765,8 +915,10 @@ const Cracks = (() => {
   function draw() {
     size();
     ctx.clearRect(0, 0, W(), H());
-    if (state.settings.theme !== "glass") return;
+    grid = new Map(); owner = 0;
+    if (state.settings.theme !== "glass") return Glare.mask(null);
     for (const c of state.cracks) one(c, 1);
+    Glare.mask(mcv);
   }
   function add(x, y, extra = {}) {
     const w = state.settings.weapon || "hammer";
@@ -775,6 +927,7 @@ const Cracks = (() => {
     state.cracks.push(c); save();
     if (w === "water" && !matchMedia("(prefers-reduced-motion: reduce)").matches) animate(c, 1300, () => one(c, 1));
     else one(c, 1);
+    Glare.mask(mcv);
     Sfx.play(w, c.power);
     Screen.hit(w, x, (extra.y2 != null ? (y + extra.y2 * innerHeight) / 2 : y));
     const vib = { water: [15, 30, 15], pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
@@ -809,8 +962,16 @@ const Cracks = (() => {
       toast("Cam tertemiz ✨");
     })(t0);
   }
-  let rt;
-  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 120); });
+  // Telefonda adres çubuğu gizlenip açılınca da "resize" gelir; o küçük yükseklik
+  // değişimlerinde yeniden çizme (katman CSS ile tam ekrana zaten uyuyor).
+  let rt, lastW = innerWidth, lastH = innerHeight;
+  addEventListener("resize", () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      if (innerWidth === lastW && Math.abs(innerHeight - lastH) < lastH * .2) return;
+      lastW = innerWidth; lastH = innerHeight; draw(); Screen.draw();
+    }, 200);
+  });
   return { draw, add, wipe };
 })();
 
@@ -850,10 +1011,22 @@ const Sfx = (() => {
     src.connect(hp).connect(g).connect(a.destination); src.start();
     [3150, 4720, 6280].forEach((f, i) => tone(a, f * (.95 + Math.random() * .1), f, .25 + Math.random() * .2, .05 / (i + 1)));
   }
+  // Kırılan camdan düşen kırıntılar: darbeden sonra yarım saniye boyunca tiz şıkırtılar
+  function shards(a, n, spread = .7) {
+    for (let i = 0; i < n; i++) {
+      const f = 3500 + Math.random() * 6500, at = .06 + Math.pow(Math.random(), 1.6) * spread;
+      tone(a, f, f * (.96 + Math.random() * .03), .02 + Math.random() * .06, .035 * (1 - i / n) + .006, "sine", at);
+      if (Math.random() < .4) noise(a, .015, { type: "highpass", freq: 6000, gain: .08, decay: .014, at });
+    }
+  }
   function play(w, power = 1) {
     if (!state.settings.sound) return;
     try {
       const a = ac();
+      // İlk temasın keskin "tık" sesi
+      if (!["water", "torch", "knife"].includes(w)) noise(a, .012, { type: "highpass", freq: 2500, gain: .9, attack: .0008, decay: .011 });
+      const n = { hammer: 12, rock: 26, fist: 6, pistol: 8, shotgun: 30 }[w];
+      if (n) shards(a, Math.round(n * power), w === "rock" || w === "shotgun" ? 1.1 : .7);
       switch (w) {
         case "pistol":
           noise(a, .25, { type: "lowpass", freq: 3000, sweep: 300, gain: .9, decay: .2 });
@@ -949,11 +1122,26 @@ const Screen = (() => {
       const rim = ctx.createRadialGradient(x, y, rad * .6, x, y, rad * 1.25);
       rim.addColorStop(0, "rgba(120,0,255,0)"); rim.addColorStop(.5, "rgba(140,40,255,.22)"); rim.addColorStop(.75, "rgba(0,255,170,.14)"); rim.addColorStop(1, "rgba(0,255,170,0)");
       ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(x, y, rad * 1.25, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(2,2,6,.93)";
-      for (let k = 0; k < 46; k++) {
-        const a = br() * Math.PI * 2, dist = Math.pow(br(), .8) * rad * .8, rr = rad * (.12 + br() * .3);
-        ctx.beginPath(); ctx.arc(x + Math.cos(a) * dist, y + Math.sin(a) * dist * 1.25, rr, 0, Math.PI * 2); ctx.fill();
+      // Organik leke sınırı: farklı frekanslardaki dalgaların toplamı ve ara sıra sivri sızıntılar
+      const ph = [br() * 6.3, br() * 6.3, br() * 6.3, br() * 6.3], shape = new Path2D();
+      for (let i = 0; i <= 120; i++) {
+        const a = i / 120 * Math.PI * 2;
+        let k = 1 + .2 * Math.sin(3 * a + ph[0]) + .11 * Math.sin(7 * a + ph[1]) + .06 * Math.sin(13 * a + ph[2]) + .035 * Math.sin(29 * a + ph[3]);
+        if (br() < .05) k += br() * .45;
+        const px = x + Math.cos(a) * rad * k * .85, py = y + Math.sin(a) * rad * k * 1.05;
+        i ? shape.lineTo(px, py) : shape.moveTo(px, py);
       }
+      shape.closePath();
+      ctx.save();
+      ctx.shadowColor = "rgba(150,60,255,.55)"; ctx.shadowBlur = 14;
+      ctx.fillStyle = "rgba(2,2,6,.96)"; ctx.fill(shape);
+      ctx.restore();
+      ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1; ctx.stroke(shape);
+      // İçte, kristallerin farklı yönlerde durduğunu gösteren hafif desen
+      const inner = ctx.createRadialGradient(x - rad * .2, y - rad * .25, 0, x, y, rad);
+      inner.addColorStop(0, "rgba(40,30,70,.35)"); inner.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = inner; ctx.fill(shape);
+      ctx.fillStyle = "rgba(2,2,6,.93)";
       // Lekeden aşağı sızan kılcal akıntılar
       for (let k = 0; k < 5; k++) {
         const sx = x + (br() - .5) * rad, len = rad * (.5 + br() * 1.6);
@@ -1039,8 +1227,6 @@ const Screen = (() => {
       setTimeout(() => { ov.remove(); fixing = false; toast("Yepyeni ekran ✨"); }, 600);
     }, 1700);
   }
-  let rt;
-  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 140); });
   return { draw, hit, repair, stage };
 })();
 
@@ -1074,7 +1260,10 @@ const Screen = (() => {
   let knife = null;
   addEventListener("pointerdown", (e) => {
     if (state.settings.theme !== "glass" || !e.isPrimary || e.button > 0) return;
-    if (e.target.closest(".handle, .weapons, .sponge")) return;
+    // Menüler, düğmeler ve form alanları camı kırmaz: yalnız boş yerlere vurulan darbeler sayılır.
+    if (document.querySelector("dialog[open]")) return;
+    if (e.target.closest("button, a, input, select, textarea, label, dialog, [role=button], .handle, .weapons, .sponge, .repair, .toast")) return;
+    Glare.askMotion();
     if ((state.settings.weapon || "hammer") === "knife") { knife = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
     Cracks.add(e.clientX, e.clientY);
   }, { capture: true, passive: true });

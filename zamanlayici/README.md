@@ -27,3 +27,5 @@ GitHub Pages `master` dalından yayınlanır: https://alcnergen.github.io/Biolog
 - **Ses** ve **titreşim** açılıp kapatılabilir.
 - Kayıtlar ekranında son 7 günün grafiği; kartları sol üstteki ⠿ tutamacından sürükleyerek sıralayabilirsin.
 - **Ekran hasarı:** her vuruş silahına göre hasar ekler. %27'de ölü piksel çizgileri ve titreme, %55'te sıvı kristal akması ve renk kayması, %100'de ölü ekran. 🧽 yalnız camı temizler; bozuk ekranı **🔧 Tamir et** düzeltir.
+- **Gerçekçilik:** çatlaklar düz ilerler, uca doğru incelir ve daha önceki bir çatlağa ulaşınca durur. Kırık parçalar ışığı farklı yansıtır, darbe merkezi ezilir; taş darbesinde cam kopar. Telefon eğildikçe (ya da fare gezdikçe) kırık kenarlarda parlama kayar. Kırılmadan sonra cam kırıntılarının şıkırtısı duyulur.
+- Menülerde, düğmelerde ve form alanlarında dokunuşlar cama hasar vermez.
