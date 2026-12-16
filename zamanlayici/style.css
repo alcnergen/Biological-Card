@@ -261,3 +261,19 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 .fx { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 51; display: none; }
 :root[data-theme=glass] .fx { display: block; }
 @media (max-width: 430px) { .weapons { gap: 0; padding: 3px; } .weapons button { width: 38px; height: 40px; font-size: 19px; } .weapons .sep { margin: 0 2px; } }
+
+/* Ekran hasarı */
+.lcd { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 52; display: none; }
+:root[data-theme=glass] .lcd { display: block; }
+.weapons { z-index: 70; }
+.toast { z-index: 80; }
+body.glitch main, body.glitch .top { transform: translateX(3px); filter: drop-shadow(2px 0 rgba(255,0,60,.75)) drop-shadow(-2px 0 rgba(0,255,255,.75)); }
+body.glitch-hard main, body.glitch-hard .top { transform: translate(-7px, 2px) skewX(-3deg); filter: hue-rotate(110deg) contrast(1.6) drop-shadow(4px 0 rgba(255,0,60,.8)) drop-shadow(-4px 0 rgba(0,255,255,.8)); }
+body.glitch .lcd { transform: translateY(-2px); opacity: .8; }
+:root[data-theme=glass][data-broken="2"] main { animation: dimflick 4s steps(1) infinite; }
+:root[data-theme=glass][data-broken="3"] main, :root[data-theme=glass][data-broken="3"] .top { animation: dimflick 1.6s steps(1) infinite; filter: saturate(.4) contrast(1.3); }
+@keyframes dimflick { 0%, 100% { opacity: 1; } 47% { opacity: .55; } 49% { opacity: 1; } 83% { opacity: .8; } 85% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { :root[data-broken] main, :root[data-broken] .top { animation: none !important; } }
+.repair { position: fixed; inset: 0; z-index: 95; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-weight: 600; transition: opacity .6s ease; }
+.repair.done { opacity: 0; }
+.repair .gear { font-size: 56px; animation: spin 1.2s linear infinite; }

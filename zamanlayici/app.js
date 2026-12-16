@@ -501,11 +501,14 @@ function applyTheme() {
   $("#weapons").hidden = th !== "glass";
   updateCrackCount();
   Cracks.draw();
+  Screen.draw();
 }
 function updateCrackCount() {
   const n = state.cracks.length;
-  $("#crackCount").textContent = state.settings.theme === "glass" ? (n ? `${n} hasar izi` : "Cam sağlam") : "";
+  const pct = Math.min(100, Math.round((state.damage || 0) / STAGE_AT[2] * 100));
+  $("#crackCount").textContent = state.settings.theme === "glass" ? `${n ? n + " iz" : "Cam temiz"} · ekran hasarı %${pct}` : "";
   $("#btnRepair").hidden = state.settings.theme !== "glass" || !n;
+  $("#btnRepair2").hidden = state.settings.theme !== "glass" || !state.damage;
 }
 document.querySelectorAll("[data-theme-pick]").forEach((b) => {
   b.setAttribute("role", "radio");
@@ -513,6 +516,7 @@ document.querySelectorAll("[data-theme-pick]").forEach((b) => {
 });
 $("#sSound").onchange = (e) => { state.settings.sound = e.target.checked; save(); };
 $("#sVibrate").onchange = (e) => { state.settings.vibrate = e.target.checked; save(); };
+$("#btnRepair2").onclick = () => { dlgSettings.close(); Screen.repair(); };
 $("#btnRepair").onclick = () => {
   dlgSettings.close(); Cracks.wipe();
 };
@@ -766,12 +770,13 @@ const Cracks = (() => {
   }
   function add(x, y, extra = {}) {
     const w = state.settings.weapon || "hammer";
-    if (state.cracks.length >= MAX) { Sfx.play(w, .5); return; }
+    if (state.cracks.length >= MAX) { Sfx.play(w, .5); Screen.hit(w, x, y); return; }
     const c = { w, x: x / W(), y: y / H(), seed: (Math.random() * 2 ** 32) >>> 0, power: .8 + Math.random() * .5, at: Date.now(), ...extra };
     state.cracks.push(c); save();
     if (w === "water" && !matchMedia("(prefers-reduced-motion: reduce)").matches) animate(c, 1300, () => one(c, 1));
     else one(c, 1);
     Sfx.play(w, c.power);
+    Screen.hit(w, x, (extra.y2 != null ? (y + extra.y2 * innerHeight) / 2 : y));
     const vib = { water: [15, 30, 15], pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
     if (state.settings.vibrate) try { navigator.vibrate?.(vib); } catch {}
     if (!["knife", "torch", "water"].includes(w) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -891,14 +896,160 @@ const Sfx = (() => {
       }
     } catch {}
   }
-  return { play, squeak };
+  // Elektrik vızıltısı: aşama arttıkça daha uzun ve boğuk; ölü ekranda kapanma sesi
+  function buzz(st) {
+    if (!state.settings.sound) return;
+    try {
+      const a = ac();
+      tone(a, 60, 58, .35 + st * .2, .18, "sawtooth");
+      tone(a, 120, 110, .3 + st * .2, .08, "square");
+      noise(a, .4, { type: "bandpass", freq: 3000, q: 3, gain: .15, decay: .38 });
+      if (st === 3) tone(a, 900, 40, 1.1, .2, "sine", .3);
+    } catch {}
+  }
+  function ratchet() {
+    if (!state.settings.sound) return;
+    try {
+      const a = ac();
+      for (let i = 0; i < 14; i++) noise(a, .03, { type: "bandpass", freq: 2200 + (i % 2) * 600, q: 4, gain: .25, decay: .025, at: i * .11 });
+      tone(a, 520, 1040, .25, .08, "sine", 1.6);
+      tone(a, 780, 1560, .3, .06, "sine", 1.75);
+    } catch {}
+  }
+  return { play, squeak, buzz, ratchet };
+})();
+
+// ---------- Ekran hasarı ----------
+// Her vuruş silahına göre hasar puanı ekler. Eşikler aşıldıkça ekran bozulur:
+// 1) ölü piksel çizgileri ve titreme, 2) sıvı kristal akması ve renk kayması, 3) ölü ekran.
+// Hasar camdaki izlerden ayrıdır: 🧽 camı temizler ama bozuk ekranı yalnız 🔧 tamir düzeltir.
+const DMG = { hammer: 1, pistol: 1.2, shotgun: 2.5, knife: .4, rock: 3, fist: .7, torch: 1.5, water: .6 };
+const STAGE_AT = [12, 25, 45];
+const Screen = (() => {
+  const lcd = document.createElement("canvas");
+  lcd.className = "lcd"; lcd.setAttribute("aria-hidden", "true");
+  $("#cracks").after(lcd);
+  const ctx = lcd.getContext("2d");
+  const stage = () => { const d = state.damage || 0; return d >= STAGE_AT[2] ? 3 : d >= STAGE_AT[1] ? 2 : d >= STAGE_AT[0] ? 1 : 0; };
+  function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+  function draw() {
+    const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    lcd.width = Math.round(W * dpr); lcd.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const st = stage(), d = state.damage || 0;
+    document.documentElement.dataset.broken = state.settings.theme === "glass" ? st : 0;
+    syncUi();
+    if (state.settings.theme !== "glass" || !st) return;
+    const r = rng(state.damageSeed || 1);
+    // Sıvı kristal akması: darbe noktalarından yayılan siyah lekeler, kenarında gökkuşağı sızıntısı
+    for (const b of state.blobs || []) {
+      const br = rng(b.seed), x = b.x * W, y = b.y * H;
+      const rad = Math.min(Math.max(W, H) * .45, (35 + br() * 40) * (1 + Math.max(0, d - STAGE_AT[1]) / 12));
+      const rim = ctx.createRadialGradient(x, y, rad * .6, x, y, rad * 1.25);
+      rim.addColorStop(0, "rgba(120,0,255,0)"); rim.addColorStop(.5, "rgba(140,40,255,.22)"); rim.addColorStop(.75, "rgba(0,255,170,.14)"); rim.addColorStop(1, "rgba(0,255,170,0)");
+      ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(x, y, rad * 1.25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(2,2,6,.93)";
+      for (let k = 0; k < 46; k++) {
+        const a = br() * Math.PI * 2, dist = Math.pow(br(), .8) * rad * .8, rr = rad * (.12 + br() * .3);
+        ctx.beginPath(); ctx.arc(x + Math.cos(a) * dist, y + Math.sin(a) * dist * 1.25, rr, 0, Math.PI * 2); ctx.fill();
+      }
+      // Lekeden aşağı sızan kılcal akıntılar
+      for (let k = 0; k < 5; k++) {
+        const sx = x + (br() - .5) * rad, len = rad * (.5 + br() * 1.6);
+        ctx.fillRect(sx, y, 1.5 + br() * 3, len);
+      }
+    }
+    // Ölü ekran: alttan yukarı yayılan karanlık, tırtıklı sınır ve arka ışık sızması
+    if (st === 3) {
+      const top = H * (.35 + r() * .2);
+      ctx.fillStyle = "rgba(0,0,0,.94)";
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, top + r() * 60);
+      for (let x = 0; x <= W; x += 18 + r() * 30) ctx.lineTo(x, top + (r() - .5) * 90);
+      ctx.lineTo(W, top + r() * 60); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      for (const [cx, cy] of [[0, 0], [W, 0], [W * r(), top]]) {
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 160);
+        g.addColorStop(0, "rgba(255,255,240,.22)"); g.addColorStop(1, "rgba(255,255,240,0)");
+        ctx.fillStyle = g; ctx.fillRect(cx - 160, cy - 160, 320, 320);
+      }
+    }
+    // Ölü piksel çizgileri: hasar arttıkça çoğalır
+    const COLORS = ["#00ff66", "#ff00cc", "#ffffff", "#000000", "#00e5ff", "#ffee00", "#ff2d2d"];
+    const lines = Math.min(40, Math.floor(2 + (d - STAGE_AT[0]) * .6));
+    for (let i = 0; i < lines; i++) {
+      const x = Math.floor(r() * W), w = 1 + Math.floor(r() * (st > 1 ? 4 : 2));
+      const y0 = r() < .7 ? 0 : r() * H * .7;
+      ctx.globalAlpha = .65 + r() * .3;
+      ctx.fillStyle = COLORS[Math.floor(r() * COLORS.length)];
+      ctx.fillRect(x, y0, w, H - y0);
+    }
+    if (st > 1) for (let i = 0; i < 2 + st; i++) {
+      ctx.globalAlpha = .5 + r() * .4;
+      ctx.fillStyle = COLORS[Math.floor(r() * COLORS.length)];
+      ctx.fillRect(0, r() * H, W, 1 + Math.floor(r() * 4));
+    }
+    ctx.globalAlpha = 1;
+  }
+  function syncUi() {
+    const st = state.settings.theme === "glass" ? stage() : 0;
+    $("#btnFix").hidden = !st;
+  }
+  // Rastgele titreme ve renk kayması
+  (function glitchLoop() {
+    const st = state.settings.theme === "glass" ? stage() : 0;
+    if (st && !matchMedia("(prefers-reduced-motion: reduce)").matches && Math.random() < [0, .12, .3, .5][st]) {
+      document.body.classList.add("glitch");
+      if (st > 1 && Math.random() < .6) document.body.classList.add("glitch-hard");
+      setTimeout(() => document.body.classList.remove("glitch", "glitch-hard"), 60 + Math.random() * 160);
+    }
+    setTimeout(glitchLoop, 350 + Math.random() * 500);
+  })();
+  const MSG = ["", "Ekranda ölü piksel çizgileri belirdi…", "Sıvı kristal akıyor! Ekran ciddi hasarlı 🖤", "Ekran öldü 💀 🔧 ile tamir et"];
+  function hit(w, x, y) {
+    const prev = stage();
+    state.damage = (state.damage || 0) + (DMG[w] || 1);
+    if (!state.damageSeed) state.damageSeed = (Math.random() * 2 ** 32) >>> 0;
+    const st = stage();
+    state.blobs = state.blobs || [];
+    // Ağır darbeler, ekran yeterince hasarlıysa yeni bir sıvı kristal lekesi açar
+    if (st >= 2 && (DMG[w] || 0) >= 1 && state.blobs.length < (st === 2 ? 2 : 6) && (!state.blobs.length || Math.random() < .45)) {
+      state.blobs.push({ x: x / innerWidth, y: y / innerHeight, seed: (Math.random() * 2 ** 32) >>> 0 });
+    }
+    save();
+    if (st) draw();
+    if (st > prev) {
+      toast(MSG[st]);
+      Sfx.buzz(st);
+      if (state.settings.vibrate) try { navigator.vibrate?.(st === 3 ? [400, 100, 200, 100, 800] : [200, 60, 200]); } catch {}
+    }
+  }
+  let fixing = false;
+  function repair() {
+    if (fixing) return;
+    fixing = true;
+    Sfx.ratchet();
+    const ov = document.createElement("div");
+    ov.className = "repair";
+    ov.innerHTML = `<div class="gear" aria-hidden="true">⚙️</div><p>Ekran değiştiriliyor…</p>`;
+    document.body.appendChild(ov);
+    setTimeout(() => {
+      state.damage = 0; state.damageSeed = 0; state.blobs = []; state.cracks = [];
+      save(); Cracks.draw(); draw(); updateCrackCount();
+      ov.classList.add("done");
+      setTimeout(() => { ov.remove(); fixing = false; toast("Yepyeni ekran ✨"); }, 600);
+    }, 1700);
+  }
+  let rt;
+  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 140); });
+  return { draw, hit, repair, stage };
 })();
 
 // ---------- Silah çubuğu ----------
 (() => {
   const bar = $("#weapons");
   bar.innerHTML = WEAPONS.map((w) => `<button type="button" data-weapon="${w.id}" title="${w.name}${w.hint ? " (" + w.hint + ")" : ""}" aria-label="${w.name}">${w.icon}</button>`).join("")
-    + `<span class="sep" aria-hidden="true"></span><button type="button" id="btnWipe" title="Camı temizle" aria-label="Camı temizle">🧽</button>`;
+    + `<span class="sep" aria-hidden="true"></span><button type="button" id="btnWipe" title="Camı temizle" aria-label="Camı temizle">🧽</button>`
+    + `<button type="button" id="btnFix" title="Ekranı tamir et" aria-label="Ekranı tamir et" hidden>🔧</button>`;
   function sync() {
     const cur = state.settings.weapon || "hammer";
     bar.querySelectorAll("[data-weapon]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === cur)));
@@ -913,6 +1064,7 @@ const Sfx = (() => {
     }
   });
   $("#btnWipe").onclick = () => Cracks.wipe();
+  $("#btnFix").onclick = () => Screen.repair();
   sync();
 })();
 

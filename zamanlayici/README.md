@@ -26,3 +26,4 @@ GitHub Pages `master` dalından yayınlanır: https://alcnergen.github.io/Biolog
 - **Tema:** Koyu, Açık veya **Cam**. Cam temada alttaki çubuktan silah seçilir: 🔨 çekiç, 🔫 tabanca, 💦 su, 💥 pompalı, 🔪 bıçak (sürükleyerek çizik), 🪨 taş, 👊 yumruk, 🔥 alev. Her birinin izi, sesi ve titreşimi farklıdır; izler kalıcıdır. 🧽 **Camı temizle** ile silinir.
 - **Ses** ve **titreşim** açılıp kapatılabilir.
 - Kayıtlar ekranında son 7 günün grafiği; kartları sol üstteki ⠿ tutamacından sürükleyerek sıralayabilirsin.
+- **Ekran hasarı:** her vuruş silahına göre hasar ekler. %27'de ölü piksel çizgileri ve titreme, %55'te sıvı kristal akması ve renk kayması, %100'de ölü ekran. 🧽 yalnız camı temizler; bozuk ekranı **🔧 Tamir et** düzeltir.
