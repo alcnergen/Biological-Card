@@ -300,3 +300,17 @@ body { overscroll-behavior: none; }
 .pfx { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 54; display: none; }
 :root[data-theme=glass] .pfx { display: block; }
 .credits { font-size: 12px; margin-top: 14px; } .credits a { color: inherit; }
+
+/* Silah seçiliyken ekranın tamamı camdır: düğme ve menülere dokunuş gitmez. ✋ Kullan modunda uygulama normal çalışır. */
+:root[data-theme=glass]:not([data-weapon=hand]) main,
+:root[data-theme=glass]:not([data-weapon=hand]) .top,
+:root[data-theme=glass]:not([data-weapon=hand]) .fab { pointer-events: none; }
+:root[data-theme=glass][data-weapon=hand] body { touch-action: pan-y; }
+/* Silah çubuğu: sığmazsa yatay kayar */
+.weapons { width: min(560px, calc(100vw - 16px)); }
+.weapons button, .weapons .sep { flex: none; }
+.wscroll { flex: 1; min-width: 0; display: flex; gap: inherit; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.wscroll::-webkit-scrollbar { display: none; }
+.weapons [data-weapon=hand][aria-pressed=true] { background: rgba(110,231,183,.28); box-shadow: inset 0 0 0 1.5px rgba(110,231,183,.8); }
+.wipe-layer { display: block !important; z-index: 50; }

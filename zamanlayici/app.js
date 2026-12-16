@@ -501,14 +501,19 @@ function applyTheme() {
   $("#weapons").hidden = th !== "glass";
   updateCrackCount();
   // Pahalı yeniden çizimi yalnız tema değişince yap (ayarları açmak çizimi tetiklemesin)
-  if (applyTheme.last !== th) { applyTheme.last = th; Cracks.draw(); Screen.draw(); }
+  if (applyTheme.last !== th) {
+    // Güvenli başlangıç: cam temaya her girişte (ve uygulama her açıldığında) ✋ Kullan modu
+    if (th === "glass" && state.settings.weapon !== "hand") { state.settings.weapon = "hand"; save(); }
+    applyTheme.last = th; Cracks.draw(); Screen.draw(); Weapons?.sync();
+  }
 }
 function updateCrackCount() {
   const n = state.cracks.length;
   const pct = Math.min(100, Math.round((state.damage || 0) / STAGE_AT[2] * 100));
   $("#crackCount").textContent = state.settings.theme === "glass" ? `${n ? n + " iz" : "Cam temiz"} · ekran hasarı %${pct}` : "";
-  $("#btnRepair").hidden = state.settings.theme !== "glass" || !n;
-  $("#btnRepair2").hidden = state.settings.theme !== "glass" || !state.damage;
+  $("#btnRepair").hidden = state.settings.theme !== "glass" || !state.cracks.some((c) => c.w === "water" || (c.w === "torch" && !c.clean));
+  $("#btnRepair2").hidden = state.settings.theme !== "glass" || (!state.damage && !n);
+  try { Screen.syncUi(); } catch {}
 }
 document.querySelectorAll("[data-theme-pick]").forEach((b) => {
   b.setAttribute("role", "radio");
@@ -531,6 +536,7 @@ $("#btnSettings").onclick = () => {
 // Her iz, ekran oranına göre konumu, silahı ve bir tohumla saklanır; böylece yeniden
 // çizildiğinde (dönme, yeniden açma) birebir aynı görünür. Kalıcıdır: "Camı temizle"ye kadar.
 const WEAPONS = [
+  { id: "hand", icon: "✋", name: "Kullan", hint: "dokunuşlar cama zarar vermez, düğmeler çalışır" },
   { id: "hammer", icon: "🔨", name: "Çekiç" },
   { id: "pistol", icon: "🔫", name: "Tabanca" },
   { id: "water", icon: "💦", name: "Su" },
@@ -861,6 +867,8 @@ const Cracks = (() => {
     },
     torch(c, r, x, y, s) {
       const rad = (60 + r() * 40) * s * (c.p || 1);
+      // Süngerle silinmiş is: aynı rastgele diziyi korumak için görünmez çizilir, yalnız çatlaklar kalır
+      if (c.clean) ctx.globalAlpha = 0;
       // İs ve yanık: düzensiz lekeler
       for (let i = 0; i < 14; i++) {
         const a = r() * Math.PI * 2, d = r() * rad * .55, rr = rad * (.35 + r() * .5);
@@ -876,9 +884,11 @@ const Cracks = (() => {
         const a = r() * Math.PI * 2, d = r() * rad;
         ctx.fillStyle = `rgba(0,0,0,${.2 + r() * .3})`; ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1 + r() * 1.5, 1 + r() * 1.5);
       }
-      // Isıl şok çatlakları: dalgalı, uzun
+      ctx.globalAlpha = 1;
+      if (c.clean && !c.hot) { ctx.globalAlpha = 0; }
       // Isıl şok çatlakları: ısınan cam kıvrımlı, uzun çatlaklarla kırılır
       fracture(r, x, y, { rays: (c.hot ? 7 : 3) + Math.floor(r() * 3), reach: rad * (c.hot ? 2.4 : 1.8), rings: c.hot ? 2 : 0, crush: 0, w: .8, kink: .5, branch: .08, sparkles: 1 });
+      ctx.globalAlpha = 1;
     },
   };
   function drop(x, y, rad) {
@@ -981,11 +991,25 @@ const Cracks = (() => {
     return { stop };
   }
   // Silecekle temizleme: bez soldan sağa geçer, arkasında cam pırıl pırıl kalır.
+  // Sünger yalnız yüzeydeki kiri siler: su damlaları ve is. Çatlak ve çizikler camın içindedir, kalır.
+  const dirty = (c) => c.w === "water" || (c.w === "torch" && !c.clean);
   let wiping = false;
   function wipe() {
-    if (wiping || !state.cracks.length) return toast("Cam zaten tertemiz ✨");
+    if (wiping) return;
+    if (!state.cracks.some(dirty)) return toast(state.cracks.length ? "Silinecek su ya da is yok. Çatlaklar süngerle çıkmaz; 🔧 ile cam değişir." : "Cam zaten tertemiz ✨");
     wiping = true;
     Sfx.squeak();
+    // Silinecek izleri ayrı bir katmana taşı; kalıcı cam onlarsız yeniden çizilir
+    const all = state.cracks;
+    const layerCv = document.createElement("canvas"); layerCv.className = "fx wipe-layer";
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    layerCv.width = Math.round(W() * dpr); layerCv.height = Math.round(H() * dpr);
+    const lctx = layerCv.getContext("2d"); lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    state.cracks = all.map((c) => (c.w === "torch" && !c.clean ? { ...c, clean: true } : c)).filter((c) => c.w !== "water");
+    draw();
+    const keep = ctx; ctx = lctx; dry = true;
+    try { for (const c of all) if (dirty(c)) one(c, 1); } finally { ctx = keep; dry = false; }
+    cv.after(layerCv);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const sponge = document.createElement("div");
     sponge.className = "sponge"; sponge.textContent = "🧽";
@@ -994,14 +1018,13 @@ const Cracks = (() => {
     (function step(t) {
       const k = Math.min(1, (t - t0) / dur);
       const e = 1 - (1 - k) ** 2;
-      cv.style.clipPath = `inset(0 0 0 ${e * 100}%)`;
+      layerCv.style.clipPath = `inset(0 0 0 ${e * 100}%)`;
       sponge.style.transform = `translate(${e * (W() + 80) - 80}px, ${H() * .5 + Math.sin(k * Math.PI * 6) * H() * .3 - 40}px) rotate(${Math.sin(k * 30) * 15}deg)`;
       if (k < 1) return requestAnimationFrame(step);
-      sponge.remove();
-      state.cracks = []; save(); draw(); updateCrackCount();
-      cv.style.clipPath = "";
+      sponge.remove(); layerCv.remove();
+      save(); updateCrackCount();
       wiping = false;
-      toast("Cam tertemiz ✨");
+      toast(state.cracks.length ? "Su ve is silindi. Çatlaklar camın içinde kaldı." : "Cam tertemiz ✨");
     })(t0);
   }
   // Telefonda adres çubuğu gizlenip açılınca da "resize" gelir; o küçük yükseklik
@@ -1428,7 +1451,7 @@ const Screen = (() => {
   }
   function syncUi() {
     const st = state.settings.theme === "glass" ? stage() : 0;
-    $("#btnFix").hidden = !st;
+    $("#btnFix").hidden = state.settings.theme !== "glass" || (!st && !state.cracks.length);
   }
   // Rastgele titreme ve renk kayması
   (function glitchLoop() {
@@ -1475,22 +1498,25 @@ const Screen = (() => {
       setTimeout(() => { ov.remove(); fixing = false; toast("Yepyeni ekran ✨"); }, 600);
     }, 1700);
   }
-  return { draw, hit, repair, stage };
+  return { draw, hit, repair, stage, syncUi };
 })();
 
 // ---------- Silah çubuğu ----------
-(() => {
+const Weapons = (() => {
   const bar = $("#weapons");
-  bar.innerHTML = WEAPONS.map((w) => `<button type="button" data-weapon="${w.id}" title="${w.name}${w.hint ? " (" + w.hint + ")" : ""}" aria-label="${w.name}">${w.icon}</button>`).join("")
-    + `<span class="sep" aria-hidden="true"></span><button type="button" id="btnWipe" title="Camı temizle" aria-label="Camı temizle">🧽</button>`
-    + `<button type="button" id="btnFix" title="Ekranı tamir et" aria-label="Ekranı tamir et" hidden>🔧</button>`;
+  const btn = (w) => `<button type="button" data-weapon="${w.id}" title="${w.name}${w.hint ? " (" + w.hint + ")" : ""}" aria-label="${w.name}">${w.icon}</button>`;
+  bar.innerHTML = btn(WEAPONS[0]) + `<span class="sep" aria-hidden="true"></span>`
+    + `<div class="wscroll">${WEAPONS.slice(1).map(btn).join("")}</div>`
+    + `<span class="sep" aria-hidden="true"></span><button type="button" id="btnWipe" title="Su ve isi sil" aria-label="Su ve isi sil">🧽</button>`
+    + `<button type="button" id="btnFix" title="Camı ve ekranı değiştir" aria-label="Camı ve ekranı değiştir" hidden>🔧</button>`;
   function sync() {
-    const cur = state.settings.weapon || "hammer";
+    const cur = state.settings.weapon || "hand";
     bar.querySelectorAll("[data-weapon]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === cur)));
     document.documentElement.dataset.weapon = cur;
+    bar.querySelector(`[data-weapon="${cur}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   bar.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-weapon]");
+    const b = e.target.closest("button[data-weapon]");
     if (b) {
       state.settings.weapon = b.dataset.weapon; save(); sync();
       const w = WEAPONS.find((x) => x.id === b.dataset.weapon);
@@ -1500,6 +1526,7 @@ const Screen = (() => {
   $("#btnWipe").onclick = () => Cracks.wipe();
   $("#btnFix").onclick = () => Screen.repair();
   sync();
+  return { sync };
 })();
 
 // ---------- Dokunma ve basılı tutma ----------
@@ -1521,7 +1548,8 @@ const Screen = (() => {
     if (state.settings.theme !== "glass" || !e.isPrimary || e.button > 0 || g) return;
     if (blocked(e)) return;
     Glare.askMotion(); Sfx.load();
-    const w = state.settings.weapon || "hammer";
+    const w = state.settings.weapon || "hand";
+    if (w === "hand") return;
     g = { id: e.pointerId, w, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), mode: "tap", timers: [], stops: [] };
     if (w === "knife") return knifeStart(g);
     Cracks.add(e.clientX, e.clientY);

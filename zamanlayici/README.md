@@ -23,12 +23,13 @@ Tamamen tarayıcıda çalışır (sunucu yok), veriler cihazdaki `localStorage`'
 GitHub Pages `master` dalından yayınlanır: https://alcnergen.github.io/Biological-Card/zamanlayici/
 
 ## Ayarlar (⚙️)
-- **Tema:** Koyu, Açık veya **Cam**. Cam temada alttaki çubuktan silah seçilir: 🔨 çekiç, 🔫 tabanca, 💦 su, 💥 pompalı, 🔪 bıçak (sürükleyerek çizik), 🪨 taş, 👊 yumruk, 🔥 alev. Her birinin izi, sesi ve titreşimi farklıdır; izler kalıcıdır. 🧽 **Camı temizle** ile silinir.
+- **Tema:** Koyu, Açık veya **Cam**. Cam temada alttaki çubuktan silah seçilir: 🔨 çekiç, 🔫 tabanca, 💦 su, 💥 pompalı, 🔪 bıçak (sürükleyerek çizik), 🪨 taş, 👊 yumruk, 🔥 alev. Her birinin izi, sesi ve titreşimi farklıdır; izler kalıcıdır. 🧽 sünger yalnız su ve isi siler; çatlak ve çizikler camın içindedir, **🔧** ile cam değişir.
 - **Ses** ve **titreşim** açılıp kapatılabilir.
 - Kayıtlar ekranında son 7 günün grafiği; kartları sol üstteki ⠿ tutamacından sürükleyerek sıralayabilirsin.
-- **Ekran hasarı:** her vuruş silahına göre hasar ekler. %27'de ölü piksel çizgileri ve titreme, %55'te sıvı kristal akması ve renk kayması, %100'de ölü ekran. 🧽 yalnız camı temizler; bozuk ekranı **🔧 Tamir et** düzeltir.
+- **Ekran hasarı:** her vuruş silahına göre hasar ekler. %27'de ölü piksel çizgileri ve titreme, %55'te sıvı kristal akması ve renk kayması, %100'de ölü ekran. 🧽 yalnız yüzeyi temizler; kırık camı ve bozuk ekranı **🔧** düzeltir.
 - **Gerçekçilik:** çatlaklar düz ilerler, uca doğru incelir ve daha önceki bir çatlağa ulaşınca durur. Kırık parçalar ışığı farklı yansıtır, darbe merkezi ezilir; taş darbesinde cam kopar. Telefon eğildikçe (ya da fare gezdikçe) kırık kenarlarda parlama kayar. Kırılmadan sonra cam kırıntılarının şıkırtısı duyulur.
 - Menülerde, düğmelerde ve form alanlarında dokunuşlar cama hasar vermez.
 - **Basılı tutma:** 🔫 seri atış (geri tepmeyle yukarı kayar), 💥 pompalayıp tekrar ateş, 💦 sürekli püskürtme (parmağı izler), 🔨🪨👊 bastırdıkça çatlak gıcırdayarak ilerler ve sonunda cam patlar, 🔥 yanık büyür ve ısınan cam çatlar, 🔪 sürükledikçe çizik canlı oluşur.
 - **Gerçek sesler ve parçacıklar:** gerçek cam kırılma, kırıntı, silah, kovan, sekme, yumruk, bıçak ve su kayıtları; uçuşan kıymıklar, toz, namlu alevi, kıvılcım, damlacık ve duman. Kaynaklar: `sfx/CREDITS.md`.
 - Cam temada çift dokunma yakınlaştırması, sayfa kayması ve basılı tutunca çıkan menüler kapalıdır.
+- **✋ Kullan modu:** silah seçiliyken ekranın tamamı camdır; düğmelere ve menülere dokunuş gitmez, kazara sıfırlama olmaz. Uygulamayı kullanmak için ✋ seç. Uygulama her açılışta ✋ modunda başlar.
