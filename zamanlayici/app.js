@@ -17,6 +17,8 @@ const EMOJIS = ["⏱️", "🚬", "🍽️", "📖", "💧", "🎯", "🧘", "�
 const COLORS = ["#6ee7b7", "#60a5fa", "#a78bfa", "#f472b6", "#f87171", "#f59e0b", "#22d3ee", "#a3e635"];
 
 const $ = (s, r = document) => r.querySelector(s);
+// Görünür yükseklik: iPhone ana ekran uygulamasındaki alt boşluk dahil (index.html'deki ölçüm)
+const VH = () => innerHeight + (window.__gap || 0);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 // ---------- Durum ----------
@@ -629,7 +631,7 @@ const Glare = (() => {
     if (e.gamma == null) return;
     set(Math.max(-1, Math.min(1, e.gamma / 40)) * 35, Math.max(-1, Math.min(1, (e.beta - 45) / 40)) * 35);
   });
-  addEventListener("pointermove", (e) => set((e.clientX / innerWidth - .5) * 50, (e.clientY / innerHeight - .5) * 50), { passive: true });
+  addEventListener("pointermove", (e) => set((e.clientX / innerWidth - .5) * 50, (e.clientY / VH() - .5) * 50), { passive: true });
   let asked = false;
   function askMotion() {
     // iPhone eğim sensörü için bir kez izin ister
@@ -642,7 +644,7 @@ const Glare = (() => {
 const Cracks = (() => {
   const cv = $("#cracks"), ctx0Init = cv.getContext("2d");
   const MAX = 200;
-  const W = () => innerWidth, H = () => innerHeight;
+  const W = () => innerWidth, H = () => VH();
   function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
   // Islak katman: su ayrı çizilir, kurudukça solar ve kaybolur (çatlaklar yeniden çizilmez)
   const DRY_MS = 4 * 60_000;
@@ -1156,12 +1158,12 @@ const Cracks = (() => {
   }
   // Telefonda adres çubuğu gizlenip açılınca da "resize" gelir; o küçük yükseklik
   // değişimlerinde yeniden çizme (katman CSS ile tam ekrana zaten uyuyor).
-  let rt, lastW = innerWidth, lastH = innerHeight;
+  let rt, lastW = innerWidth, lastH = VH();
   addEventListener("resize", () => {
     clearTimeout(rt);
     rt = setTimeout(() => {
-      if (innerWidth === lastW && Math.abs(innerHeight - lastH) < lastH * .2) return;
-      lastW = innerWidth; lastH = innerHeight; draw(); Screen.draw();
+      if (innerWidth === lastW && Math.abs(VH() - lastH) < lastH * .2) return;
+      lastW = innerWidth; lastH = VH(); draw(); Screen.draw();
     }, 200);
   });
   return { draw, add, wipe, commit, mark, hold, layer, preview };
@@ -1179,7 +1181,7 @@ const Particles = (() => {
   const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const R = (a, b) => a + Math.random() * (b - a);
   function size() {
-    const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * dpr), h = Math.round(VH() * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -1201,7 +1203,7 @@ const Particles = (() => {
   function ember(x, y) { add({ k: "spark", x: x + R(-25, 25), y: y + R(-10, 10), vx: R(-30, 30), vy: R(-160, -60), g: -40, life: R(.4, 1), age: 0, col: "255,150,40" }); }
   function step(now) {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    size(); ctx.clearRect(0, 0, innerWidth, innerHeight);
+    size(); ctx.clearRect(0, 0, innerWidth, VH());
     for (let i = ps.length - 1; i >= 0; i--) {
       const p = ps[i]; p.age += dt;
       if (p.age >= p.life) { ps.splice(i, 1); continue; }
@@ -1239,7 +1241,7 @@ const Particles = (() => {
       }
     }
     if (ps.length) requestAnimationFrame(step);
-    else { ctx.clearRect(0, 0, innerWidth, innerHeight); running = false; }
+    else { ctx.clearRect(0, 0, innerWidth, VH()); running = false; }
   }
   function burst(c, x, y) {
     if (reduce() || state.settings.theme !== "glass") return;
@@ -1260,7 +1262,7 @@ const Particles = (() => {
       case "water": for (let i = 0; i < (c.spray ? 8 : 26); i++) drop(x, y, 380); break;
       case "torch": for (let i = 0; i < 6; i++) smoke(x, y); for (let i = 0; i < 12; i++) ember(x, y); break;
       case "knife": {
-        const x2 = c.x2 * innerWidth, y2 = c.y2 * innerHeight;
+        const x2 = c.x2 * innerWidth, y2 = c.y2 * VH();
         for (let i = 0; i < 10; i++) { const t = Math.random(); spark(x + (x2 - x) * t, y + (y2 - y) * t, 260, null, "255,255,255"); dust(x + (x2 - x) * t, y + (y2 - y) * t, 80); }
         break;
       }
@@ -1514,7 +1516,7 @@ const Screen = (() => {
   const stage = () => { const d = state.damage || 0; return d >= STAGE_AT[2] ? 3 : d >= STAGE_AT[1] ? 2 : d >= STAGE_AT[0] ? 1 : 0; };
   function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
   function draw() {
-    const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    const W = innerWidth, H = VH(), dpr = Math.min(devicePixelRatio || 1, 2);
     lcd.width = Math.round(W * dpr); lcd.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -1610,7 +1612,7 @@ const Screen = (() => {
     state.blobs = state.blobs || [];
     // Ağır darbeler, ekran yeterince hasarlıysa yeni bir sıvı kristal lekesi açar
     if (st >= 2 && (DMG[w] || 0) >= 1 && state.blobs.length < (st === 2 ? 2 : 6) && (!state.blobs.length || Math.random() < .45)) {
-      state.blobs.push({ x: x / innerWidth, y: y / innerHeight, seed: (Math.random() * 2 ** 32) >>> 0 });
+      state.blobs.push({ x: x / innerWidth, y: y / VH(), seed: (Math.random() * 2 ** 32) >>> 0 });
     }
     save();
     if (st) draw();
@@ -1654,14 +1656,14 @@ const Crease = (() => {
   function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
   function size(c, x) {
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
+    c.width = Math.round(innerWidth * dpr); c.height = Math.round(VH() * dpr);
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function draw() {
     size(cv, ctx);
     const v = vis();
     if (state.settings.theme !== "glass" || !v) return;
-    const W = innerWidth, H = innerHeight, cx = W / 2, r = rng(state.crease.seed || 1);
+    const W = innerWidth, H = VH(), cx = W / 2, r = rng(state.crease.seed || 1);
     const bw = 4 + 22 * v, wob = [];
     for (let i = 0; i < 8; i++) wob.push([r() * 6.28, .004 + r() * .02, r()]);
     const off = (y) => wob.reduce((a, [ph, f, m]) => a + Math.sin(y * f + ph) * m, 0) * (.4 + 1.6 * v);
@@ -1707,7 +1709,7 @@ const Crease = (() => {
   function shade(p) {
     if (!p) { fx.style.display = "none"; for (const el of document.querySelectorAll("main, .top")) el.style.transform = ""; return; }
     if (fx.style.display !== "block") { fx.style.display = "block"; size(fx, fctx); }
-    const W = innerWidth, H = innerHeight, cx = W / 2;
+    const W = innerWidth, H = VH(), cx = W / 2;
     fctx.clearRect(0, 0, W, H);
     const g = fctx.createLinearGradient(0, 0, W, 0);
     g.addColorStop(0, `rgba(255,255,255,${.06 * p})`);
@@ -1903,7 +1905,7 @@ const Weapons = (() => {
       if (sev && p > .2 && t - lastCrunch > 200 - 80 * sev) {
         // Menteşe hattında cam ezilir: çıtırtı, kıymıklar ve yeni çatlaklar
         lastCrunch = t;
-        const y = innerHeight * (.15 + Math.random() * .7);
+        const y = VH() * (.15 + Math.random() * .7);
         Sfx.creak(.7 + .3 * p);
         if (!reduce()) for (let i = 0; i < 2 + sev * 4; i++) Particles.shard(cx() + (Math.random() - .5) * 16, y + (Math.random() - .5) * 60, 160 + 200 * p);
         if (stress < 2 + Math.round(sev * 3) && Math.random() < .55) {
@@ -1950,19 +1952,19 @@ const Weapons = (() => {
   // Bıçak: sürükledikçe canlı çizik, bırakınca kalıcı
   function knifeStart(g) {
     g.mode = "knife";
-    g.c = Cracks.mark("knife", g.x0, g.y0, { x2: g.x0 / innerWidth, y2: g.y0 / innerHeight, pts: [[g.x0 / innerWidth, g.y0 / innerHeight]] });
+    g.c = Cracks.mark("knife", g.x0, g.y0, { x2: g.x0 / innerWidth, y2: g.y0 / VH(), pts: [[g.x0 / innerWidth, g.y0 / VH()]] });
     const pv = Cracks.hold(g.c); g.stops.push(pv.stop);
     g.finish = (cancel) => {
       let { x0: x, y0: y, x: x2, y: y2 } = g;
-      const moved = g.c.pts.reduce((m, [u, v]) => Math.max(m, Math.hypot(u * innerWidth - x, v * innerHeight - y)), 0);
+      const moved = g.c.pts.reduce((m, [u, v]) => Math.max(m, Math.hypot(u * innerWidth - x, v * VH() - y)), 0);
       if (moved < 25) {
         delete g.c.pts;
         // Dokunma: rastgele yönde kısa bir çizik
         const a = Math.random() * Math.PI * 2, l = 60 + Math.random() * 80;
         x -= Math.cos(a) * l / 2; y -= Math.sin(a) * l / 2; x2 = x + Math.cos(a) * l; y2 = y + Math.sin(a) * l;
-        g.c.x = x / innerWidth; g.c.y = y / innerHeight;
+        g.c.x = x / innerWidth; g.c.y = y / VH();
       }
-      g.c.x2 = x2 / innerWidth; g.c.y2 = y2 / innerHeight;
+      g.c.x2 = x2 / innerWidth; g.c.y2 = y2 / VH();
       delete g.c.ilo; delete g.c.ihi;
       Cracks.commit(g.c, { sound: !g.scraped });
     };
@@ -1970,9 +1972,9 @@ const Weapons = (() => {
   function knifeMove(g) {
     // Yolu kaydet: çizik bıçağın geçtiği yerde kalır, sonradan taşınamaz
     const pts = g.c.pts, [lx, ly] = pts[pts.length - 1];
-    if (pts.length < 600 && Math.hypot(g.x - lx * innerWidth, g.y - ly * innerHeight) >= 4)
-      pts.push([+(g.x / innerWidth).toFixed(4), +(g.y / innerHeight).toFixed(4)]);
-    g.c.x2 = g.x / innerWidth; g.c.y2 = g.y / innerHeight;
+    if (pts.length < 600 && Math.hypot(g.x - lx * innerWidth, g.y - ly * VH()) >= 4)
+      pts.push([+(g.x / innerWidth).toFixed(4), +(g.y / VH()).toFixed(4)]);
+    g.c.x2 = g.x / innerWidth; g.c.y2 = g.y / VH();
     if (!g.scraped && Math.hypot(g.x - g.x0, g.y - g.y0) > 25) { g.scraped = true; Sfx.play("knife", 1); }
     if (!reduce() && Math.random() < .35) Particles.spark(g.x, g.y, 200, null, "255,255,255");
   }

@@ -13,6 +13,22 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // iPhone ana ekran uygulamasında (iOS 26) görünüm ekranın altına kadar uzanmayabiliyor:
+    // alt boşluğu ölç, arka plan, cam katmanları ve alt çubuklar en alta kadar insin.
+    (function () {
+      function fit() {
+        var de = document.documentElement, sa = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+        var portrait = innerHeight > innerWidth, sh = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+        var gap = sa ? Math.round(sh - innerHeight) : 0;
+        if (!(gap > 0 && gap < 140)) gap = 0;
+        window.__gap = gap;
+        de.style.setProperty("--gap", gap + "px");
+        if (gap) de.style.setProperty("--sab", "12px"); else de.style.removeProperty("--sab");
+      }
+      fit(); addEventListener("resize", fit); addEventListener("orientationchange", function () { setTimeout(fit, 300); });
+    })();
+  </script>
   <script>try{document.documentElement.dataset.theme=(JSON.parse(localStorage.getItem("aralik.v1"))||{}).settings?.theme||"dark"}catch{}</script>
 </head>
 <body>

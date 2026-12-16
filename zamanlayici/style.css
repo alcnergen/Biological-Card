@@ -1,4 +1,5 @@
 :root {
+  --gap: 0px; --sab: env(safe-area-inset-bottom);
   --bg: #0f1115;
   --panel: #171a21;
   --panel-2: #1e222b;
@@ -17,8 +18,8 @@
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body {
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  min-height: 100dvh;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(110px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  min-height: calc(100dvh + var(--gap));
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(110px + var(--sab)) env(safe-area-inset-left);
 }
 
 button, input { font: inherit; color: inherit; }
@@ -99,7 +100,7 @@ button.icon { padding: 6px 10px; }
 
 .fab {
   position: fixed; left: 50%; transform: translateX(-50%);
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(20px + var(--sab) - var(--gap));
   background: var(--accent); color: #062a1e; border: 0; border-radius: 999px;
   padding: 15px 26px; font-weight: 700; font-size: 16px;
   box-shadow: 0 10px 30px rgba(0,0,0,.45);
@@ -187,13 +188,16 @@ input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transpare
   --bg: #0b1020; --panel: rgba(255,255,255,.07); --panel-2: rgba(255,255,255,.09); --line: rgba(255,255,255,.18);
   --text: #f4f7ff; --muted: #b3bdd6; --accent: #7dd3fc;
 }
-:root[data-theme=glass] body {
+:root[data-theme=glass] { background: #0b1020; }
+:root[data-theme=glass] body { background: transparent; }
+/* Arka plan ayrı, sabit bir katmanda: ekranın en altına (iPhone alt boşluğu dahil) kadar uzanır */
+:root[data-theme=glass] body::before {
+  content: ""; position: fixed; left: 0; right: 0; top: 0; height: calc(100dvh + var(--gap)); z-index: -1; pointer-events: none;
   background:
     radial-gradient(40vmax 40vmax at 10% 10%, rgba(125,211,252,.35), transparent 60%),
     radial-gradient(45vmax 45vmax at 90% 30%, rgba(244,114,182,.28), transparent 60%),
     radial-gradient(50vmax 50vmax at 40% 100%, rgba(167,139,250,.32), transparent 60%),
     #0b1020;
-  background-attachment: fixed;
 }
 :root[data-theme=glass] .card,
 :root[data-theme=glass] dialog.sheet,
@@ -207,9 +211,9 @@ input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transpare
 :root[data-theme=glass] button.primary { color: #062033; }
 
 /* Çatlak katmanı: dokunuşları engellemez, her şeyin üstünde durur */
-#cracks, canvas.wet, canvas.crease { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 50; display: none; }
+#cracks, canvas.wet, canvas.crease { position: fixed; inset: 0; width: 100vw; height: calc(100dvh + var(--gap)); pointer-events: none; z-index: 50; display: none; }
 :root[data-theme=glass] #cracks, :root[data-theme=glass] canvas.wet, :root[data-theme=glass] canvas.crease { display: block; }
-canvas.foldfx { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 53; display: none; }
+canvas.foldfx { position: fixed; inset: 0; width: 100vw; height: calc(100dvh + var(--gap)); pointer-events: none; z-index: 53; display: none; }
 .shake { animation: shake .18s linear; }
 @keyframes shake { 25% { transform: translate(2px,-1px); } 50% { transform: translate(-2px,1px); } 75% { transform: translate(1px,1px); } }
 @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
@@ -243,7 +247,7 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 /* Silah çubuğu (yalnız cam tema) */
 .weapons {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 6;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(84px + var(--sab) - var(--gap));
   display: flex; align-items: center; gap: 2px; padding: 4px;
   border-radius: 999px; border: 1px solid var(--line);
   background: rgba(20,26,46,.55); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
@@ -253,18 +257,18 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 .weapons button[aria-pressed=true] { background: rgba(255,255,255,.22); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55); }
 .weapons .sep { width: 1px; height: 26px; background: var(--line); margin: 0 3px; }
 @media (max-width: 370px) { .weapons button { width: 40px; height: 40px; font-size: 19px; } }
-:root[data-theme=glass] body { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+:root[data-theme=glass] body { padding-bottom: calc(170px + var(--sab)); }
 :root[data-theme=glass][data-weapon=pistol] body, :root[data-theme=glass][data-weapon=shotgun] body { cursor: crosshair; }
 .shake-big { animation: shake-big .3s linear; }
 @keyframes shake-big { 20% { transform: translate(5px,-3px); } 40% { transform: translate(-5px,3px); } 60% { transform: translate(3px,2px); } 80% { transform: translate(-2px,-2px); } }
 @media (prefers-reduced-motion: reduce) { .shake-big { animation: none; } }
 .sponge { position: fixed; left: 0; top: 0; z-index: 60; font-size: 72px; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); }
-.fx { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 51; display: none; }
+.fx { position: fixed; inset: 0; width: 100vw; height: calc(100dvh + var(--gap)); pointer-events: none; z-index: 51; display: none; }
 :root[data-theme=glass] .fx { display: block; }
 @media (max-width: 430px) { .weapons { gap: 0; padding: 3px; } .weapons button { width: 38px; height: 40px; font-size: 19px; } .weapons .sep { margin: 0 2px; } }
 
 /* Ekran hasarı */
-.lcd { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 52; display: none; }
+.lcd { position: fixed; inset: 0; width: 100vw; height: calc(100dvh + var(--gap)); pointer-events: none; z-index: 52; display: none; }
 :root[data-theme=glass] .lcd { display: block; }
 .weapons { z-index: 70; }
 .toast { z-index: 80; }
@@ -280,7 +284,7 @@ body.glitch .lcd { transform: translateY(-2px); opacity: .8; }
 .repair .gear { font-size: 56px; animation: spin 1.2s linear infinite; }
 
 /* Yansıma: çatlak katmanıyla maskelenmiş, eğimle kayan parlama */
-.glare { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 50; display: none; overflow: hidden;
+.glare { position: fixed; inset: 0; width: 100vw; height: calc(100dvh + var(--gap)); pointer-events: none; z-index: 50; display: none; overflow: hidden;
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; mix-blend-mode: screen; }
 :root:not([data-theme=glass]) .glare { display: none !important; }
 .glare-in { position: absolute; inset: -60%; --gx: 0; --gy: 0;
@@ -298,7 +302,7 @@ body { overscroll-behavior: none; }
 :root[data-theme=glass] .card, :root[data-theme=glass] dialog, :root[data-theme=glass] .top { touch-action: pan-y; }
 :root[data-theme=glass] input, :root[data-theme=glass] textarea { -webkit-user-select: text; user-select: text; }
 /* Parçacıklar camın önünde uçuşur */
-.pfx { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 54; display: none; }
+.pfx { position: fixed; inset: 0; width: 100vw; height: calc(100dvh + var(--gap)); pointer-events: none; z-index: 54; display: none; }
 :root[data-theme=glass] .pfx { display: block; }
 .credits { font-size: 12px; margin-top: 14px; } .credits a { color: inherit; }
 
