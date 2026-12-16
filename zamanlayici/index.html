@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Aralık">
+  <meta name="description" content="Görev bazlı aralık zamanlayıcısı: sigara aralığı, aralıklı oruç, kitap okuma ve dilediğin her şey için.">
+  <title>Aralık · Görev Zamanlayıcı</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="32" height="32">
+      <div>
+        <h1>Aralık</h1>
+        <p class="sub">Görev zamanlayıcı</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnNotify" class="ghost" type="button" title="Bildirim izni">🔔 <span>Bildirimleri aç</span></button>
+      <button id="btnLog" class="ghost" type="button" title="Tüm kayıtlar">📜 <span>Kayıtlar</span></button>
+    </div>
+  </header>
+
+  <main>
+    <section id="empty" class="empty" hidden>
+      <div class="empty-ring" aria-hidden="true"></div>
+      <h2>Henüz görev yok</h2>
+      <p>Sigara aralığı, aralıklı oruç, kitap okuma… Aklına ne gelirse bir zamanlayıcı kur.</p>
+    </section>
+    <section id="tasks" class="tasks" aria-live="polite"></section>
+  </main>
+
+  <button id="btnCreate" class="fab" type="button">
+    <span class="plus" aria-hidden="true">＋</span> Görev oluştur
+  </button>
+
+  <!-- Görev oluştur / düzenle -->
+  <dialog id="dlgTask" class="sheet">
+    <form id="formTask" method="dialog">
+      <h2 id="dlgTaskTitle">Yeni görev</h2>
+
+      <div class="field">
+        <span class="label">Hazır şablonlar</span>
+        <div id="presets" class="chips"></div>
+      </div>
+
+      <label class="field">
+        <span class="label">Görev adı</span>
+        <input id="fName" name="name" required maxlength="40" placeholder="Örn. Sigara aralığı" autocomplete="off">
+      </label>
+
+      <div class="field">
+        <span class="label">Hedef süre</span>
+        <div class="duration">
+          <label><input id="fH" type="number" inputmode="numeric" min="0" max="999" value="0"><span>saat</span></label>
+          <label><input id="fM" type="number" inputmode="numeric" min="0" max="59" value="30"><span>dk</span></label>
+          <label><input id="fS" type="number" inputmode="numeric" min="0" max="59" value="0"><span>sn</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Simge ve renk</span>
+        <div class="row">
+          <div id="emojis" class="chips small"></div>
+        </div>
+        <div id="colors" class="swatches"></div>
+      </div>
+
+      <label class="switch">
+        <input id="fRepeat" type="checkbox" checked>
+        <span>Her periyotta tekrar bildir <small>(kapalıysa bir kez bildirir, sonra fazla süreyi sayar)</small></span>
+      </label>
+      <label class="switch">
+        <input id="fAutostart" type="checkbox" checked>
+        <span>Kaydedince hemen başlat</span>
+      </label>
+
+      <div class="actions">
+        <button type="button" id="btnDelete" class="danger" hidden>Sil</button>
+        <span class="spacer"></span>
+        <button type="button" class="ghost" data-close>Vazgeç</button>
+        <button type="submit" class="primary" value="save">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Kayıtlar -->
+  <dialog id="dlgLog" class="sheet wide">
+    <div class="log-head">
+      <h2 id="logTitle">Kayıtlar</h2>
+      <button type="button" class="ghost icon" data-close aria-label="Kapat">✕</button>
+    </div>
+    <div id="stats" class="stats"></div>
+    <ol id="logList" class="log"></ol>
+    <div class="actions">
+      <button type="button" id="btnCsv" class="ghost">CSV indir</button>
+      <span class="spacer"></span>
+      <button type="button" id="btnClearLog" class="danger ghost">Kayıtları temizle</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Aralık · Görev Zamanlayıcı
+
+Sigara aralığı, aralıklı oruç, kitap okuma… aklına ne gelirse bir zamanlayıcı kur.
+Tamamen tarayıcıda çalışır (sunucu yok), veriler cihazdaki `localStorage`'da durur.
+
+## Özellikler
+- **Görev oluştur**: isim, hedef süre (saat/dk/sn), simge ve renk. Hazır şablonlar: sigara aralığı, 16:8 oruç, okuma, su, pomodoro, esneme.
+- **Yuvarlak zamanlayıcı**: her görev için ilerleme halkası, kalan süre, periyot sayısı.
+- **Süre dolunca**: bildirim + titreşim + ses, olay kayda yazılır. **Sen sıfırlayana kadar saymaya devam eder.**
+  - "Her periyotta tekrar bildir" açıksa her hedef süresinde yeniden bildirir; kapalıysa bir kez bildirir ve fazla süreyi sayar.
+- **Sıfırla**: geçen süreyi kaydeder ve sıfırdan başlatır (ör. sigara içtiğinde bas → aralıkların kaydı oluşur).
+- **Kayıtlar ve istatistik**: bugünkü sıfırlama sayısı, ortalama / en uzun aralık; CSV dışa aktarma.
+- **Takvime ekle (.ics)**: bir sonraki bitiş zamanı için alarmlı takvim etkinliği. Uygulama kapalıyken bile telefon ve saat (Apple Watch / Wear OS) uyarır.
+- Uygulama kapalıyken dolan periyotlar, açıldığında gerçek zamanlarıyla kayda işlenir.
+- PWA: ana ekrana eklenebilir, çevrimdışı çalışır, çalışırken ekranı açık tutar.
+
+## Bildirimler hakkında
+- **Android (Chrome)**: "Bildirimleri aç" → izin ver. Bildirimler eşleşmiş akıllı saate (Wear OS, Galaxy Watch vb.) otomatik yansır.
+- **iPhone**: Safari'de Paylaş → **Ana Ekrana Ekle**, sonra uygulamayı oradan açıp bildirim izni ver (iOS 16.4+). Apple Watch iPhone bildirimlerini yansıtır.
+- Tarayıcılar arka plandaki sayfaları bir süre sonra dondurabilir. Uygulama tamamen kapalıyken kesin uyarı için kartta **📅 Takvime ekle** kullan.
+
+## Yayınlama
+`.github/workflows/zamanlayici-pages.yml` bu klasörü GitHub Pages'e yayınlar.
