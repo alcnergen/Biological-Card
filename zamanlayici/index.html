@@ -26,6 +26,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <button id="btnFull" class="ghost" type="button" title="Tam ekran" hidden>⛶ <span>Tam ekran</span></button>
       <button id="btnNotify" class="ghost" type="button" title="Bildirim izni">🔔 <span>Bildirimleri aç</span></button>
       <button id="btnLog" class="ghost" type="button" title="Tüm kayıtlar">📜 <span>Kayıtlar</span></button>
       <button id="btnSettings" class="ghost" type="button" title="Ayarlar">⚙️ <span>Ayarlar</span></button>
@@ -117,6 +118,21 @@
   </dialog>
 
   <!-- Ayarlar -->
+  <dialog id="dlgFull" class="sheet">
+    <div class="log-head">
+      <h2>Tam ekran</h2>
+      <button type="button" class="ghost icon" data-close aria-label="Kapat">✕</button>
+    </div>
+    <p>iPhone'da Safari, web sayfalarının adres çubuğunu gizlemesine izin vermiyor. Aralık'ı ana ekrana eklersen kendi simgesiyle, <b>adres çubuğu olmadan tam ekran</b> bir uygulama gibi açılır:</p>
+    <ol class="steps">
+      <li>Safari'de alttaki <b>Paylaş</b> düğmesine dokun <svg class="ios-share" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg> (yukarı oklu kare).</li>
+      <li>Aşağı kaydırıp <b>Ana Ekrana Ekle</b>'yi seç.</li>
+      <li><b>Web uygulaması olarak aç</b> açıksa açık bırak, <b>Ekle</b>'ye dokun.</li>
+      <li>Artık Aralık'ı ana ekrandaki simgeden aç.</li>
+    </ol>
+    <p class="muted">Bonus: iPhone'da bildirimler de yalnız ana ekrandan açılan uygulamada çalışır. Not: ana ekran uygulaması Safari'den ayrı depolama kullanır; görevlerini orada yeniden oluşturman gerekebilir.</p>
+  </dialog>
+
   <dialog id="dlgSettings" class="sheet">
     <div class="log-head">
       <h2>Ayarlar</h2>

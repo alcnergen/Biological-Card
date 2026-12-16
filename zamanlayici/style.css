@@ -315,3 +315,14 @@ body { overscroll-behavior: none; }
 .wscroll::-webkit-scrollbar { display: none; }
 .weapons [data-weapon=hand][aria-pressed=true] { background: rgba(110,231,183,.28); box-shadow: inset 0 0 0 1.5px rgba(110,231,183,.8); }
 .wipe-layer { display: block !important; z-index: 50; }
+
+/* Tam ekran rehberi */
+#dlgFull p { margin: 8px 0 12px; line-height: 1.5; }
+#dlgFull .steps { margin: 0 0 12px; padding-left: 22px; line-height: 1.6; }
+#dlgFull .steps li { margin: 4px 0; }
+#dlgFull .muted { color: var(--muted); font-size: 13px; }
+.ios-share { vertical-align: -3px; color: #4ea1ff; }
+@media (max-width: 420px) { .top .sub { display: none; } }
+/* Tam ekranda (ve ana ekran uygulamasında) arka plan çentik ve alt çubuğun altına kadar uzansın */
+html { min-height: 100%; min-height: -webkit-fill-available; }
+:fullscreen body, :root:fullscreen body { min-height: 100vh; }

@@ -512,6 +512,38 @@ $("#btnCreate").onclick = () => openTaskDialog();
 $("#btnLog").onclick = () => openLog();
 $("#btnNotify").onclick = askNotify;
 
+// ---------- Tam ekran ----------
+// Android / bilgisayar: Fullscreen API. iPhone Safari buna izin vermez; orada ana ekrana ekleme
+// rehberi gösterilir (ana ekrandan açılınca adres çubuğu olmadan tam ekran açılır).
+const Full = (() => {
+  const de = document.documentElement;
+  const standalone = () => matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches || navigator.standalone === true;
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const canApi = () => !!(de.requestFullscreen || de.webkitRequestFullscreen) && document.fullscreenEnabled !== false;
+  const enter = () => {
+    try { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: "hide" }); r?.catch?.(() => {}); } catch {}
+  };
+  function sync() { $("#btnFull").hidden = standalone() || isFull(); }
+  $("#btnFull").onclick = () => {
+    if (canApi()) { state.settings.fullscreen = true; save(); enter(); }
+    else $("#dlgFull").showModal();
+  };
+  for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => {
+    // Kullanıcı tam ekrandan kendisi çıkarsa bir dahaki açılışta zorlamayalım
+    if (!isFull() && sync.wasFull) { state.settings.fullscreen = false; save(); }
+    sync.wasFull = isFull(); sync();
+  });
+  // Tarayıcılar tam ekranı yalnız bir dokunuşla açar: daha önce seçildiyse ilk dokunuşta geri gel
+  addEventListener("pointerup", () => { if (state.settings.fullscreen && !isFull() && !standalone() && canApi()) enter(); }, true);
+  sync();
+  // iPhone Safari'de ilk açılışta bir kez öner
+  if (!canApi() && !standalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !state.settings.fullHint) {
+    state.settings.fullHint = true; save();
+    setTimeout(() => toast("Tam ekran için ⛶ düğmesine dokun"), 1500);
+  }
+  return { sync };
+})();
+
 // ---------- Ayarlar ----------
 const dlgSettings = $("#dlgSettings");
 function applyTheme() {
