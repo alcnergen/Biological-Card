@@ -258,3 +258,6 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 @keyframes shake-big { 20% { transform: translate(5px,-3px); } 40% { transform: translate(-5px,3px); } 60% { transform: translate(3px,2px); } 80% { transform: translate(-2px,-2px); } }
 @media (prefers-reduced-motion: reduce) { .shake-big { animation: none; } }
 .sponge { position: fixed; left: 0; top: 0; z-index: 60; font-size: 72px; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); }
+.fx { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 51; display: none; }
+:root[data-theme=glass] .fx { display: block; }
+@media (max-width: 430px) { .weapons { gap: 0; padding: 3px; } .weapons button { width: 38px; height: 40px; font-size: 19px; } .weapons .sep { margin: 0 2px; } }

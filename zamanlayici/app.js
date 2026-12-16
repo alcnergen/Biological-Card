@@ -529,6 +529,7 @@ $("#btnSettings").onclick = () => {
 const WEAPONS = [
   { id: "hammer", icon: "🔨", name: "Çekiç" },
   { id: "pistol", icon: "🔫", name: "Tabanca" },
+  { id: "water", icon: "💦", name: "Su" },
   { id: "shotgun", icon: "💥", name: "Pompalı" },
   { id: "knife", icon: "🔪", name: "Bıçak", hint: "sürükleyerek çiz" },
   { id: "rock", icon: "🪨", name: "Taş" },
@@ -537,7 +538,7 @@ const WEAPONS = [
 ];
 
 const Cracks = (() => {
-  const cv = $("#cracks"), ctx = cv.getContext("2d");
+  const cv = $("#cracks"), ctx0Init = cv.getContext("2d");
   const MAX = 160;
   const W = () => innerWidth, H = () => innerHeight;
   function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
@@ -660,6 +661,40 @@ const Cracks = (() => {
         stroke(p, .5, .45);
       }
     },
+    water(c, r, x, y, s, t = 1) {
+      // Damlalar: kırılmış ışık gibi görünen saydam damla, alt kenarda gölge, üstte parlama
+      const n = 14 + Math.floor(r() * 12), drops = [];
+      for (let i = 0; i < n; i++) {
+        const a = r() * Math.PI * 2, d = Math.pow(r(), 1.6) * 75 * s;
+        const rad = (2 + r() * 11 * (1 - d / (90 * s))) * s;
+        drops.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * .8, rad, drip: rad > 6 * s && r() < .75 ? (50 + r() * 150) * s : 0, wob: r() });
+      }
+      // Islak parlama: suyun cama yayıldığı alan
+      const wet = ctx.createRadialGradient(x, y, 0, x, y, 95 * s);
+      wet.addColorStop(0, "rgba(170,215,255,.16)"); wet.addColorStop(1, "rgba(170,215,255,0)");
+      ctx.fillStyle = wet; ctx.beginPath(); ctx.ellipse(x, y, 95 * s, 80 * s, 0, 0, Math.PI * 2); ctx.fill();
+      const k = Math.max(0, Math.min(1, (t - .15) / .85)), ease = 1 - (1 - k) ** 3;
+      for (const d of drops) {
+        let dy = 0;
+        if (d.drip) {
+          dy = d.drip * ease;
+          // Süzülme izi: üstte ince, aşağı doğru kalınlaşan ıslak çizgi
+          if (dy > 1) {
+            const w0 = d.rad * .35, w1 = d.rad * .8, sway = (d.wob - .5) * 6;
+            const p = new Path2D();
+            p.moveTo(d.x - w0, d.y);
+            p.quadraticCurveTo(d.x - w1 + sway, d.y + dy * .6, d.x - w1 * .9 + sway, d.y + dy);
+            p.lineTo(d.x + w1 * .9 + sway, d.y + dy);
+            p.quadraticCurveTo(d.x + w1 + sway, d.y + dy * .6, d.x + w0, d.y);
+            p.closePath();
+            const g = ctx.createLinearGradient(d.x - w1, 0, d.x + w1, 0);
+            g.addColorStop(0, "rgba(255,255,255,.22)"); g.addColorStop(.35, "rgba(190,225,255,.06)"); g.addColorStop(1, "rgba(0,10,30,.22)");
+            ctx.fillStyle = g; ctx.fill(p);
+          }
+        }
+        drop(d.x + (d.drip ? (d.wob - .5) * 6 * ease : 0), d.y + dy, d.rad * (d.drip ? 1 - ease * .25 : 1));
+      }
+    },
     torch(c, r, x, y, s) {
       const rad = (60 + r() * 40) * s;
       // İs ve yanık: düzensiz lekeler
@@ -681,26 +716,65 @@ const Cracks = (() => {
       web(r, x, y, { reach: rad * 1.6, rays: 3 + Math.floor(r() * 3), rings: 0, branch: .15, width: .8, jag: .9, steps: 10 });
     },
   };
-  function one(c) {
-    const r = rng(c.seed);
-    (DRAW[c.w] || DRAW.hammer)(c, r, c.x * W(), c.y * H(), scale());
+  function drop(x, y, rad) {
+    const g = ctx.createRadialGradient(x - rad * .3, y - rad * .35, rad * .1, x, y, rad);
+    g.addColorStop(0, "rgba(255,255,255,.10)"); g.addColorStop(.7, "rgba(170,210,255,.10)"); g.addColorStop(1, "rgba(0,8,25,.38)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, rad, Math.PI * .1, Math.PI * .9); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = Math.max(.6, rad * .12); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x - rad * .35, y - rad * .4, rad * .28, rad * .16, -.6, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fill();
   }
+  function one(c, t) {
+    const r = rng(c.seed);
+    (DRAW[c.w] || DRAW.hammer)(c, r, c.x * W(), c.y * H(), scale(), t);
+  }
+  // Hareketli izler (su) önce geçici katmanda oynatılır, bitince kalıcı cama işlenir.
+  const fx = document.createElement("canvas");
+  fx.className = "fx"; fx.setAttribute("aria-hidden", "true");
+  cv.after(fx);
+  const fctx = fx.getContext("2d");
+  function animate(c, dur, done) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    fx.width = Math.round(W() * dpr); fx.height = Math.round(H() * dpr);
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const t0 = performance.now(), x = c.x * W(), y = c.y * H();
+    const sx = W() * (.3 + Math.random() * .4), sy = H() + 20;
+    (function step(now) {
+      const t = Math.min(1, (now - t0) / dur);
+      fctx.clearRect(0, 0, W(), H());
+      // Fışkıran su hüzmesi
+      if (t < .22) {
+        const k = t / .22, p = new Path2D();
+        p.moveTo(sx, sy); p.quadraticCurveTo((sx + x) / 2, Math.min(sy, y) - 80, sx + (x - sx) * Math.min(1, k * 1.6), sy + (y - sy) * Math.min(1, k * 1.6));
+        fctx.lineCap = "round";
+        fctx.strokeStyle = `rgba(200,235,255,${.55 * (1 - k)})`; fctx.lineWidth = 7; fctx.stroke(p);
+        fctx.strokeStyle = `rgba(255,255,255,${.8 * (1 - k)})`; fctx.lineWidth = 2; fctx.stroke(p);
+      }
+      if (t > .12) { const keep = ctx0(); setCtx(fctx); one(c, t); setCtx(keep); }
+      if (t < 1) return requestAnimationFrame(step);
+      fctx.clearRect(0, 0, W(), H());
+      done();
+    })(t0);
+  }
+  let ctx = ctx0Init;
+  function ctx0() { return ctx; }
+  function setCtx(x) { ctx = x; }
   function draw() {
     size();
     ctx.clearRect(0, 0, W(), H());
     if (state.settings.theme !== "glass") return;
-    for (const c of state.cracks) one(c);
+    for (const c of state.cracks) one(c, 1);
   }
   function add(x, y, extra = {}) {
     const w = state.settings.weapon || "hammer";
     if (state.cracks.length >= MAX) { Sfx.play(w, .5); return; }
     const c = { w, x: x / W(), y: y / H(), seed: (Math.random() * 2 ** 32) >>> 0, power: .8 + Math.random() * .5, at: Date.now(), ...extra };
     state.cracks.push(c); save();
-    one(c);
+    if (w === "water" && !matchMedia("(prefers-reduced-motion: reduce)").matches) animate(c, 1300, () => one(c, 1));
+    else one(c, 1);
     Sfx.play(w, c.power);
-    const vib = { pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
+    const vib = { water: [15, 30, 15], pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
     if (state.settings.vibrate) try { navigator.vibrate?.(vib); } catch {}
-    if (w !== "knife" && w !== "torch" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!["knife", "torch", "water"].includes(w) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       document.body.classList.remove("shake", "shake-big"); void document.body.offsetWidth;
       document.body.classList.add(w === "rock" || w === "shotgun" ? "shake-big" : "shake");
     }
@@ -794,6 +868,11 @@ const Sfx = (() => {
           tone(a, 120, 45, .18, .7);
           noise(a, .1, { type: "lowpass", freq: 600, gain: .5, decay: .09 });
           crackle(a, .6, .4); break;
+        case "water":
+          noise(a, .3, { type: "bandpass", freq: 900, q: 1.2, sweep: 2600, gain: .5, attack: .03, decay: .28 });
+          for (let i = 0; i < 9; i++) { const f = 1400 + Math.random() * 2200; tone(a, f, f * 1.6, .05, .05, "sine", .18 + Math.random() * .45); }
+          noise(a, .25, { type: "highpass", freq: 3500, gain: .12, attack: .02, decay: .24, at: .15 });
+          break;
         case "torch":
           noise(a, .8, { type: "lowpass", freq: 400, sweep: 1600, gain: .45, attack: .15, decay: .78 });
           for (let i = 0; i < 6; i++) noise(a, .03, { type: "highpass", freq: 3000, gain: .2, at: .1 + Math.random() * .6 });
