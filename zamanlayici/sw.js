@@ -1,5 +1,5 @@
 // Aralık service worker: uygulamayı çevrimdışı açar ve bildirime dokununca uygulamayı öne getirir.
-const VERSION = "aralik-v14";
+const VERSION = "aralik-v15";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

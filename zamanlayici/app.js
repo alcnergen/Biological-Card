@@ -870,6 +870,50 @@ const Cracks = (() => {
     ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = .8; ctx.stroke();
   }
   const DRAW = {
+    // Kayan parçalar: kırık cam parçaları yerinden oynar ve birbirinin üstüne biner.
+    // Her parça, altındaki camın (çatlaklarıyla birlikte) kaydırılmış bir kopyasıdır; üst üste binen
+    // kenar parlak, açılan aralık karanlık görünür, parçanın sınırı yeni bir kırık olur.
+    shift(c, r, x, y, s) {
+      const n = 3 + Math.floor(r() * 4), tall = !!c.tall, pw = c.power || 1;
+      for (let i = 0; i < n; i++) {
+        const px = x + (r() - .5) * (tall ? 70 : 150) * s, py = y + (r() - .5) * (tall ? 260 : 150) * s;
+        const k0 = 4 + Math.floor(r() * 3), rad = (24 + r() * 40) * s, a0 = r() * 6.28, corners = [], pts = [];
+        for (let j = 0; j < k0; j++) { const a = a0 + j / k0 * 6.28 + (r() - .5) * .6, q = rad * (.55 + r() * .65); corners.push([px + Math.cos(a) * q, py + Math.sin(a) * q * (tall ? 1.4 : 1)]); }
+        // Kırık kenarlar düz değildir: her kenarı küçük kırılmalarla böl
+        corners.forEach(([ax, ay], j) => {
+          const [bx, by] = corners[(j + 1) % k0], L = Math.hypot(bx - ax, by - ay), m = Math.max(2, Math.round(L / (9 * s))), nx = -(by - ay) / L, ny = (bx - ax) / L;
+          for (let t = 0; t < m; t++) { const f = t / m, o = t ? (r() - .5) * 3.2 * s : 0; pts.push([ax + (bx - ax) * f + nx * o, ay + (by - ay) * f + ny * o]); }
+        });
+        const k = pts.length;
+        // Merkeze (darbe noktası ya da menteşe) doğru itilir: parçalar iç içe geçer
+        const vx = x - px, vy = tall ? (r() - .5) * 8 : y - py, vl = Math.hypot(vx, vy) || 1, m = (2 + r() * 5) * pw * s;
+        const dx = vx / vl * m, dy = vy / vl * m * (tall ? .4 : 1) + (r() - .5) * 2 * s;
+        const P = new Path2D(), Q = new Path2D();
+        pts.forEach(([u, v], j) => { j ? (P.lineTo(u, v), Q.lineTo(u + dx, v + dy)) : (P.moveTo(u, v), Q.moveTo(u + dx, v + dy)); });
+        P.closePath(); Q.closePath();
+        // açılan aralık: eski yerinin kenarında karanlık bir yarık
+        ctx.strokeStyle = `rgba(0,0,0,${.3 + r() * .15})`; ctx.lineWidth = Math.max(.8, m * .45); ctx.lineJoin = "round"; ctx.stroke(P);
+        if (ctx === ctx0Init) {
+          // parçanın altındaki cam, çatlaklarıyla birlikte kayar
+          ctx.save(); ctx.clip(Q);
+          ctx.drawImage(ctx.canvas, 0, 0, ctx.canvas.width, ctx.canvas.height, dx, dy, W(), H());
+          ctx.restore();
+        }
+        // iki kat cam: üst üste binen yerde hafif parlaklık ve kırılma
+        ctx.fillStyle = `rgba(200,225,255,${.03 + r() * .04})`; ctx.fill(Q);
+        stroke(P, .5, .35);
+        // kalkık kenar: ışığa bakan kenarlar parlar, öbürleri gölgede kalır
+        ctx.save(); ctx.translate(.8, .8); ctx.strokeStyle = "rgba(0,0,0,.4)"; ctx.lineWidth = 1.1; ctx.stroke(Q); ctx.restore();
+        ctx.lineCap = "round";
+        for (let j = 0; j < k; j++) {
+          const [ax, ay] = pts[j], [bx, by] = pts[(j + 1) % k], lit = Math.max(0, -(bx - ax) - (by - ay)) / (Math.hypot(bx - ax, by - ay) * 1.42 || 1);
+          ctx.strokeStyle = `rgba(255,255,255,${.12 + .6 * lit})`; ctx.lineWidth = .7 + .5 * lit;
+          ctx.beginPath(); ctx.moveTo(ax + dx, ay + dy); ctx.lineTo(bx + dx, by + dy); ctx.stroke();
+        }
+        // kenarda ufalanan kırıntılar
+        for (let j = 0; j < 3; j++) { const [u, v] = pts[Math.floor(r() * k)]; glow(u + dx, v + dy, 1.5 + r() * 2.5, .45); }
+      }
+    },
     // Kan: parmağın değdiği yerde yarı saydam bir leke ve ondan aşağı süzülen birkaç damla
     blood(c, r, x, y, s) {
       const blob = (bx, by, rad, a) => {
@@ -1099,12 +1143,20 @@ const Cracks = (() => {
       else drawWet();
     } else one(c, 1);
     Glare.mask(mcv);
+    // Zaten kırık bir yere ağır darbe: parçalar yerinden oynar, iç içe geçer
+    if (["hammer", "rock", "fist", "shotgun"].includes(w) && !c.auto) {
+      const near = state.cracks.filter((o) => o !== c && !["water", "blood", "torch", "shift"].includes(o.w) && Math.hypot((o.x - c.x) * W(), (o.y - c.y) * H()) < 90).length;
+      if (near >= 2 && state.cracks.length < MAX) setTimeout(() => {
+        commit(mark("shift", x, y, { quiet: true, power: w === "rock" || w === "shotgun" ? 1.4 : 1 }), { sound: false, fxOn: false, weight: .5 });
+        Sfx.play("knife", .6, {});
+      }, 60);
+    }
     if (sound) Sfx.play(w, c.power, c);
     if (fxOn) Particles.burst(c, x, y);
     Screen.hit(w === "press" ? c.b : w, x, (c.y2 != null ? (y + c.y2 * H()) / 2 : y), weight);
     const vib = { water: [15, 30, 15], pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
     if (!c.quiet && w !== "water") haptic(vib);
-    if (!["knife", "torch", "water", "press", "blood"].includes(w) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!["knife", "torch", "water", "press", "blood", "shift"].includes(w) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       document.body.classList.remove("shake", "shake-big"); void document.body.offsetWidth;
       document.body.classList.add(w === "rock" || w === "shotgun" ? "shake-big" : "shake");
     }
@@ -1910,7 +1962,10 @@ const Weapons = (() => {
         if (!reduce()) for (let i = 0; i < 2 + sev * 4; i++) Particles.shard(cx() + (Math.random() - .5) * 16, y + (Math.random() - .5) * 60, 160 + 200 * p);
         if (stress < 2 + Math.round(sev * 3) && Math.random() < .55) {
           stress++;
-          Cracks.commit(Cracks.mark("fist", cx() + (Math.random() - .5) * 14, y, { quiet: true, power: .6 }), { sound: false, weight: .3, fxOn: false });
+          // Menteşede kırık parçalar birbirine doğru itilir, kayar ve üst üste biner
+          if (stress % 2) Cracks.commit(Cracks.mark("shift", cx(), y, { quiet: true, tall: true, power: .8 + p * .8 }), { sound: false, weight: .5, fxOn: false });
+          else Cracks.commit(Cracks.mark("fist", cx() + (Math.random() - .5) * 14, y, { quiet: true, power: .6 }), { sound: false, weight: .3, fxOn: false });
+          Sfx.play("knife", .5 + p * .5, {});
         }
         haptic([12]);
       } else if (t - lastCreak > 170 && p < 1) { lastCreak = t; Sfx.creak(.15 + p * .5); }
