@@ -114,7 +114,29 @@ function beep() {
     });
   } catch {}
 }
-function vibrate() { if (!state.settings.vibrate) return; try { navigator.vibrate?.([300, 120, 300, 120, 600]); } catch {}}
+function vibrate() { haptic([300, 120, 300, 120, 600]); }
+// Dokunsal geri bildirim. Android'de titreşim API'si; iPhone'da Safari titreşim API'sine izin vermez,
+// ama iOS 18+ "switch" onay kutusuna tıklanınca sistem dokunsal tık verir. Desen, tıklara çevrilir.
+function hapticTick() {
+  try {
+    const l = document.createElement("label"); l.ariaHidden = "true"; l.style.display = "none";
+    const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", "");
+    l.appendChild(i); document.head.appendChild(l); l.click(); l.remove();
+  } catch {}
+}
+function haptic(pattern) {
+  if (!state.settings.vibrate) return;
+  const pat = [].concat(pattern);
+  if (typeof navigator.vibrate === "function") { try { navigator.vibrate(pat); } catch {} return; }
+  let t = 0;
+  pat.forEach((d, i) => {
+    if (i % 2 === 0) {
+      const n = Math.max(1, Math.min(6, Math.round(d / 70)));
+      for (let k = 0; k < n; k++) (t + k * 70 === 0 ? hapticTick() : setTimeout(hapticTick, t + k * 70));
+    }
+    t += d;
+  });
+}
 
 // ---------- Zamanlayıcı döngüsü ----------
 function checkDue() {
@@ -588,6 +610,35 @@ const Cracks = (() => {
   const MAX = 200;
   const W = () => innerWidth, H = () => innerHeight;
   function rng(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+  // Islak katman: su ayrı çizilir, kurudukça solar ve kaybolur (çatlaklar yeniden çizilmez)
+  const DRY_MS = 4 * 60_000;
+  const wv = document.createElement("canvas"), wctx = wv.getContext("2d");
+  wv.className = "wet"; wv.setAttribute("aria-hidden", "true");
+  cv.after(wv);
+  function drawWet() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    wv.width = Math.round(W() * dpr); wv.height = Math.round(H() * dpr);
+    wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (state.settings.theme !== "glass") return;
+    const now = Date.now(), keep = ctx;
+    ctx = wctx; dry = true;
+    try {
+      for (const c of state.cracks) if (c.w === "water") {
+        const age = now - (c.at || now);
+        if (age >= DRY_MS) continue;
+        // Kuruma: önce yavaş, sonra hızlı solar; küçük damlalar önce gider gibi görünür
+        wctx.globalAlpha = Math.max(0, 1 - Math.pow(age / DRY_MS, 1.6));
+        one(c, 1);
+      }
+    } finally { ctx = keep; dry = false; wctx.globalAlpha = 1; }
+  }
+  setInterval(() => {
+    if (state.settings.theme !== "glass" || !state.cracks.some((c) => c.w === "water")) return;
+    const before = state.cracks.length;
+    state.cracks = state.cracks.filter((c) => c.w !== "water" || Date.now() - (c.at || 0) < DRY_MS);
+    if (state.cracks.length !== before) { save(); updateCrackCount(); }
+    drawWet();
+  }, 8000);
   // Yansıma maskesi: yalnız kırık kenarlar (is, parlama ve damlalar değil) ışığı yakalar
   const mcv = document.createElement("canvas"), mctx = mcv.getContext("2d");
   function size() {
@@ -826,37 +877,25 @@ const Cracks = (() => {
       }
     },
     water(c, r, x, y, s, t = 1) {
-      // Damlalar: kırılmış ışık gibi görünen saydam damla, alt kenarda gölge, üstte parlama
-      const n = 14 + Math.floor(r() * 12), drops = [];
+      // Telefon camı yağ ve su iter: su yayılmaz, çok sayıda küçük, yuvarlak boncuk damlaya ayrılır.
+      // Yalnız iri damlalar ağırlığıyla kısa bir yol kayar ve arkasında minik damlacık izi bırakır.
+      const spread = (c.spray ? 38 : 60) * s, n = (c.spray ? 14 : 26) + Math.floor(r() * 12), drops = [];
       for (let i = 0; i < n; i++) {
-        const a = r() * Math.PI * 2, d = Math.pow(r(), 1.6) * 75 * s;
-        const rad = (2 + r() * 11 * (1 - d / (90 * s))) * s;
-        drops.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * .8, rad, drip: rad > 6 * s && r() < .75 ? (50 + r() * 150) * s : 0, wob: r() });
+        const a = r() * Math.PI * 2, d = Math.pow(r(), 1.3) * spread;
+        const big = r() < .12 * (1 - d / spread);
+        const rad = (big ? 4.5 + r() * 3 : .8 + Math.pow(r(), 2) * 3.2) * s;
+        drops.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * .85, rad, slide: rad > 5.5 * s && r() < .6 ? (18 + r() * 55) * s : 0, wob: r() });
       }
-      // Islak parlama: suyun cama yayıldığı alan
-      const wet = ctx.createRadialGradient(x, y, 0, x, y, 95 * s);
-      wet.addColorStop(0, "rgba(170,215,255,.16)"); wet.addColorStop(1, "rgba(170,215,255,0)");
-      ctx.fillStyle = wet; ctx.beginPath(); ctx.ellipse(x, y, 95 * s, 80 * s, 0, 0, Math.PI * 2); ctx.fill();
       const k = Math.max(0, Math.min(1, (t - .15) / .85)), ease = 1 - (1 - k) ** 3;
       for (const d of drops) {
         let dy = 0;
-        if (d.drip) {
-          dy = d.drip * ease;
-          // Süzülme izi: üstte ince, aşağı doğru kalınlaşan ıslak çizgi
-          if (dy > 1) {
-            const w0 = d.rad * .35, w1 = d.rad * .8, sway = (d.wob - .5) * 6;
-            const p = new Path2D();
-            p.moveTo(d.x - w0, d.y);
-            p.quadraticCurveTo(d.x - w1 + sway, d.y + dy * .6, d.x - w1 * .9 + sway, d.y + dy);
-            p.lineTo(d.x + w1 * .9 + sway, d.y + dy);
-            p.quadraticCurveTo(d.x + w1 + sway, d.y + dy * .6, d.x + w0, d.y);
-            p.closePath();
-            const g = ctx.createLinearGradient(d.x - w1, 0, d.x + w1, 0);
-            g.addColorStop(0, "rgba(255,255,255,.22)"); g.addColorStop(.35, "rgba(190,225,255,.06)"); g.addColorStop(1, "rgba(0,10,30,.22)");
-            ctx.fillStyle = g; ctx.fill(p);
-          }
+        if (d.slide) {
+          dy = d.slide * ease;
+          // Kayan damlanın geride bıraktığı minik damlacıklar
+          const tr = rng(Math.floor(d.wob * 1e9));
+          for (let j = 4; j < dy; j += 5 + tr() * 6) drop(d.x + (tr() - .5) * 1.6 + (d.wob - .5) * j * .05, d.y + j, (.5 + tr() * .9) * s);
         }
-        drop(d.x + (d.drip ? (d.wob - .5) * 6 * ease : 0), d.y + dy, d.rad * (d.drip ? 1 - ease * .25 : 1));
+        drop(d.x + (d.slide ? (d.wob - .5) * dy * .05 : 0), d.y + dy, d.rad * (d.slide ? 1 - ease * .2 : 1));
       }
     },
     // Basılı tutma: cama bastırdıkça çatlaklar yavaşça ilerler; dayanamazsa patlar
@@ -892,13 +931,15 @@ const Cracks = (() => {
     },
   };
   function drop(x, y, rad) {
+    if (rad < 1.2) { ctx.fillStyle = "rgba(220,235,255,.35)"; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill(); return; }
     const g = ctx.createRadialGradient(x - rad * .3, y - rad * .35, rad * .1, x, y, rad);
-    g.addColorStop(0, "rgba(255,255,255,.10)"); g.addColorStop(.7, "rgba(170,210,255,.10)"); g.addColorStop(1, "rgba(0,8,25,.38)");
+    g.addColorStop(0, "rgba(255,255,255,.06)"); g.addColorStop(.75, "rgba(170,210,255,.08)"); g.addColorStop(1, "rgba(0,8,25,.32)");
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(x, y, rad, Math.PI * .1, Math.PI * .9); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = Math.max(.6, rad * .12); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(x - rad * .35, y - rad * .4, rad * .28, rad * .16, -.6, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fill();
   }
   function one(c, t) {
+    if (c.w === "water" && ctx === ctx0Init) return;
     const r = rng(c.seed), lo = owner + 1;
     if (c.w === "press") { ignoreLo = c.ilo ?? prevLo; ignoreHi = c.ihi ?? prevHi; }
     (DRAW[c.w] || DRAW.hammer)(c, r, c.x * W(), c.y * H(), scale(), t);
@@ -959,7 +1000,8 @@ const Cracks = (() => {
     ctx.clearRect(0, 0, W(), H());
     grid = new Map(); owner = 0; prevLo = 1; prevHi = 0;
     if (state.settings.theme !== "glass") return Glare.mask(null);
-    for (const c of state.cracks) one(c, 1);
+    for (const c of state.cracks) if (c.w !== "water") one(c, 1);
+    drawWet();
     Glare.mask(mcv);
   }
   // Kalıcı bir iz ekler: kaydeder, çizer, ses/titreşim/parçacık ve ekran hasarı
@@ -967,14 +1009,16 @@ const Cracks = (() => {
     const x = c.x * W(), y = c.y * H(), w = c.w;
     if (state.cracks.length >= MAX) { if (sound) Sfx.play(w, .5, c); Screen.hit(w, x, y, weight); return null; }
     state.cracks.push(c); save();
-    if (w === "water" && !matchMedia("(prefers-reduced-motion: reduce)").matches) animate(c, c.spray ? 1000 : 1300, () => one(c, 1));
-    else one(c, 1);
+    if (w === "water") {
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) animate(c, c.spray ? 900 : 1200, drawWet);
+      else drawWet();
+    } else one(c, 1);
     Glare.mask(mcv);
     if (sound) Sfx.play(w, c.power, c);
     if (fxOn) Particles.burst(c, x, y);
     Screen.hit(w === "press" ? c.b : w, x, (c.y2 != null ? (y + c.y2 * H()) / 2 : y), weight);
     const vib = { water: [15, 30, 15], pistol: [25], shotgun: [60, 20, 40], knife: [8, 10, 8, 10, 8], torch: [10, 30, 10, 30, 10, 30], rock: [80], fist: [40] }[w] || [12, 20, 8, 15, 30];
-    if (state.settings.vibrate && !c.quiet) try { navigator.vibrate?.(vib); } catch {}
+    if (!c.quiet && w !== "water") haptic(vib);
     if (!["knife", "torch", "water", "press"].includes(w) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       document.body.classList.remove("shake", "shake-big"); void document.body.offsetWidth;
       document.body.classList.add(w === "rock" || w === "shotgun" ? "shake-big" : "shake");
@@ -1367,7 +1411,7 @@ const Sfx = (() => {
 // Her vuruş silahına göre hasar puanı ekler. Eşikler aşıldıkça ekran bozulur:
 // 1) ölü piksel çizgileri ve titreme, 2) sıvı kristal akması ve renk kayması, 3) ölü ekran.
 // Hasar camdaki izlerden ayrıdır: 🧽 camı temizler ama bozuk ekranı yalnız 🔧 tamir düzeltir.
-const DMG = { hammer: 1, pistol: 1.2, shotgun: 2.5, knife: .4, rock: 3, fist: .7, torch: 1.5, water: .6 };
+const DMG = { hammer: 1, pistol: 1.2, shotgun: 2.5, knife: .4, rock: 3, fist: .7, torch: 1.5, water: 0 };
 const STAGE_AT = [12, 25, 45];
 const Screen = (() => {
   const lcd = document.createElement("canvas");
@@ -1465,6 +1509,7 @@ const Screen = (() => {
   })();
   const MSG = ["", "Ekranda ölü piksel çizgileri belirdi…", "Sıvı kristal akıyor! Ekran ciddi hasarlı 🖤", "Ekran öldü 💀 🔧 ile tamir et"];
   function hit(w, x, y, weight) {
+    if (!(weight ?? DMG[w] ?? 1)) return; // su gibi zararsız şeyler ekrana bir şey yapmaz
     const prev = stage();
     state.damage = (state.damage || 0) + (weight ?? DMG[w] ?? 1);
     if (!state.damageSeed) state.damageSeed = (Math.random() * 2 ** 32) >>> 0;
@@ -1479,7 +1524,7 @@ const Screen = (() => {
     if (st > prev) {
       toast(MSG[st]);
       Sfx.buzz(st);
-      if (state.settings.vibrate) try { navigator.vibrate?.(st === 3 ? [400, 100, 200, 100, 800] : [200, 60, 200]); } catch {}
+      haptic(st === 3 ? [400, 100, 200, 100, 800] : [200, 60, 200]);
     }
   }
   let fixing = false;
@@ -1540,7 +1585,7 @@ const Weapons = (() => {
   let g = null;
   const blocked = (e) => document.querySelector("dialog[open]") ||
     e.target.closest("button, a, input, select, textarea, label, dialog, [role=button], .handle, .weapons, .sponge, .repair, .toast");
-  const vib = (p) => { if (state.settings.vibrate) try { navigator.vibrate?.(p); } catch {} };
+  const vib = haptic;
   const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const PRESS_MS = { hammer: 2300, rock: 1700, fist: 3000 };
 

@@ -24,7 +24,8 @@ GitHub Pages `master` dalından yayınlanır: https://alcnergen.github.io/Biolog
 
 ## Ayarlar (⚙️)
 - **Tema:** Koyu, Açık veya **Cam**. Cam temada alttaki çubuktan silah seçilir: 🔨 çekiç, 🔫 tabanca, 💦 su, 💥 pompalı, 🔪 bıçak (sürükleyerek çizik), 🪨 taş, 👊 yumruk, 🔥 alev. Her birinin izi, sesi ve titreşimi farklıdır; izler kalıcıdır. 🧽 sünger yalnız su ve isi siler; çatlak ve çizikler camın içindedir, **🔧** ile cam değişir.
-- **Ses** ve **titreşim** açılıp kapatılabilir.
+- **Ses** ve **titreşim** açılıp kapatılabilir. Android'de titreşim API'si kullanılır. iPhone'da Safari titreşime izin vermez; onun yerine iOS 18 ve sonrasında sistemin dokunsal tıkları kullanılır (yalnız dokunma anında çalışır).
+- **Su (💦)** iPhone gibi suya dayanıklı bir cama sıkılmış gibi davranır: ekrana hasar vermez, titreşmez. Yağ iten cam yüzeyde küçük boncuk damlalar oluşur, yalnız iri olanlar biraz kayar. Damlalar birkaç dakikada kuruyup kaybolur.
 - Kayıtlar ekranında son 7 günün grafiği; kartları sol üstteki ⠿ tutamacından sürükleyerek sıralayabilirsin.
 - **Ekran hasarı:** her vuruş silahına göre hasar ekler. %27'de ölü piksel çizgileri ve titreme, %55'te sıvı kristal akması ve renk kayması, %100'de ölü ekran. 🧽 yalnız yüzeyi temizler; kırık camı ve bozuk ekranı **🔧** düzeltir.
 - **Gerçekçilik:** çatlaklar düz ilerler, uca doğru incelir ve daha önceki bir çatlağa ulaşınca durur. Kırık parçalar ışığı farklı yansıtır, darbe merkezi ezilir; taş darbesinde cam kopar. Telefon eğildikçe (ya da fare gezdikçe) kırık kenarlarda parlama kayar. Kırılmadan sonra cam kırıntılarının şıkırtısı duyulur.
